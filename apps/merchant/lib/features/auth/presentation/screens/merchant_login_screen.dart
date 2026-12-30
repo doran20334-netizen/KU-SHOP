@@ -36,7 +36,7 @@ class _MerchantLoginScreenState extends ConsumerState<MerchantLoginScreen> {
     final user = ref.read(kuSessionProvider).user;
     final store = ref.read(merchantWorkspaceProvider).store;
     if (user == null) return;
-    if (user.role == KuUserRole.merchant &&
+    if ((user.role == KuUserRole.merchant || user.role.isAdminLevel) &&
         store != null &&
         store.approvalStatus == MerchantApprovalStatus.approved) {
       context.go('/dashboard');

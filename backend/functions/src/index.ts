@@ -227,10 +227,14 @@ export const approveMerchantApplication = onCall({ region: 'europe-west2' }, asy
     { merge: true }
   );
   if (approve) {
-    batch.update(db.collection('users').doc(targetId), {
-      role: 'merchant',
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    const targetUserSnap = await db.collection('users').doc(targetId).get();
+    const targetRole = String(targetUserSnap.data()?.role ?? 'customer');
+    if (targetRole !== 'admin' && targetRole !== 'super_admin') {
+      batch.update(db.collection('users').doc(targetId), {
+        role: 'merchant',
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    }
   }
   batch.set(db.collection('admin_logs').doc(), {
     adminId: adminActor.uid,

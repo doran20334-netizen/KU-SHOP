@@ -144,6 +144,9 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
   Future<void> approveStore(StoreModel store) async {
     if (!KuFirebaseClient.isInitialized) return;
     final db = KuFirebaseClient.firestore;
+    final userSnap = await db.collection('users').doc(store.merchantId).get();
+    final currentRole = KuUserRole.fromString(userSnap.data()?['role'] as String?);
+
     final batch = db.batch();
     batch.update(db.collection('stores').doc(store.id), {
       'approvalStatus': MerchantApprovalStatus.approved.value,
@@ -159,10 +162,13 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
       },
       SetOptions(merge: true),
     );
-    batch.update(db.collection('users').doc(store.merchantId), {
-      'role': KuUserRole.merchant.value,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    // Never downgrade admin or super_admin accounts when approving their store
+    if (!currentRole.isAdminLevel) {
+      batch.update(db.collection('users').doc(store.merchantId), {
+        'role': KuUserRole.merchant.value,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
     await batch.commit();
     await loadPlatformData();
   }

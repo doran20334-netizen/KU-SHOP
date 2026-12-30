@@ -69,10 +69,11 @@ class KuAuthService {
       );
       await cred.user?.updateDisplayName(fullName.trim());
 
-      // Security invariant: self-registration ALWAYS assigns 'customer' role.
-      // Merchant / Admin privileges are granted ONLY through server-verified workflows.
+      // Security invariant: self-registration ALWAYS assigns 'customer' role
+      // and a mandatory unique customer ID (KU-C-XXXXXX).
       final profile = KuUser(
         uid: cred.user!.uid,
+        publicId: KuIdGenerator.customerId(),
         fullName: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
@@ -101,10 +102,21 @@ class KuAuthService {
       final docRef = _db.collection('users').doc(user.uid);
       final snap = await docRef.get();
       if (snap.exists && snap.data() != null) {
-        return KuUser.fromMap(user.uid, snap.data()!);
+        final existing = KuUser.fromMap(user.uid, snap.data()!);
+        if (existing.publicId.isEmpty) {
+          final generated = existing.role.isAdminLevel
+              ? KuIdGenerator.adminId()
+              : (existing.role == KuUserRole.merchant
+                  ? KuIdGenerator.merchantId()
+                  : KuIdGenerator.customerId());
+          await docRef.update({'publicId': generated});
+          return existing.copyWith(publicId: generated);
+        }
+        return existing;
       }
       final profile = KuUser(
         uid: user.uid,
+        publicId: KuIdGenerator.customerId(),
         fullName: user.displayName ?? 'مستخدم كيو شوب',
         email: user.email ?? '',
         phone: user.phoneNumber ?? '',

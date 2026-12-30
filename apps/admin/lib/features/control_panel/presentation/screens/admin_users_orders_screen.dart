@@ -30,7 +30,8 @@ class _AdminUsersOrdersScreenState
       final q = _search.toLowerCase();
       return u.fullName.toLowerCase().contains(q) ||
           u.email.toLowerCase().contains(q) ||
-          u.phone.contains(q);
+          u.phone.contains(q) ||
+          u.publicId.toLowerCase().contains(q);
     }).toList();
 
     return DefaultTabController(
@@ -58,8 +59,8 @@ class _AdminUsersOrdersScreenState
                   child: TextField(
                     onChanged: (v) => setState(() => _search = v.trim()),
                     decoration: InputDecoration(
-                      hintText: s.t('ابحث بالاسم أو البريد أو الهاتف...',
-                          'Search name, email, or phone...'),
+                      hintText: s.t('ابحث بالاسم أو المعرّف (ID) أو البريد أو الهاتف...',
+                          'Search name, ID, email, or phone...'),
                       prefixIcon: const Icon(Icons.search_rounded),
                     ),
                   ),
@@ -80,10 +81,33 @@ class _AdminUsersOrdersScreenState
                             final u = filteredUsers[i];
                             return Card(
                               child: ListTile(
-                                title: Text(
-                                  u.fullName.isEmpty ? u.email : u.fullName,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w800),
+                                title: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        u.fullName.isEmpty ? u.email : u.fullName,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                    if (u.publicId.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: KuColors.accentSoft,
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          u.publicId,
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: KuColors.accent,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 subtitle: Text(
                                   '${u.email} • ${s.isArabic ? u.role.labelAr : u.role.labelEn}',

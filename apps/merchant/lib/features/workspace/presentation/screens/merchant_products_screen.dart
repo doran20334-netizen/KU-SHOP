@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:ku_core/ku_core.dart';
 import 'package:ku_design_system/ku_design_system.dart';
 import 'package:ku_localization/ku_localization.dart';
@@ -8,7 +10,7 @@ import 'package:ku_shared_widgets/ku_shared_widgets.dart';
 import '../providers/merchant_workspace_provider.dart';
 import '../widgets/merchant_shell_nav.dart';
 
-/// Sections 6.C & 6.D: Merchant Product & Inventory Management.
+/// Sections 6.C & 6.D: Merchant Product, Image Upload & Inventory Management.
 class MerchantProductsScreen extends ConsumerWidget {
   const MerchantProductsScreen({super.key});
 
@@ -30,7 +32,10 @@ class MerchantProductsScreen extends ConsumerWidget {
     String categoryId = existing?.categoryId.isNotEmpty == true
         ? existing!.categoryId
         : 'electronics';
+    final List<String> imageUrls = List<String>.from(existing?.imageUrls ?? const []);
     bool submitForReview = true;
+    bool pickingImage = false;
+    final picker = ImagePicker();
 
     showModalBottomSheet<void>(
       context: context,
@@ -56,6 +61,99 @@ class MerchantProductsScreen extends ConsumerWidget {
                       fontSize: 17, fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 12),
+
+                // Product Images Uploader (Gallery Picker -> compressed Data URI)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${s.t('صور المنتج', 'Product Photos')} (${imageUrls.length}/4)',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: (pickingImage || imageUrls.length >= 4)
+                          ? null
+                          : () async {
+                              setModalState(() => pickingImage = true);
+                              try {
+                                final file = await picker.pickImage(
+                                  source: ImageSource.gallery,
+                                  maxWidth: 720,
+                                  maxHeight: 720,
+                                  imageQuality: 68,
+                                );
+                                if (file != null) {
+                                  final bytes = await file.readAsBytes();
+                                  final dataUri =
+                                      'data:image/jpeg;base64,${base64Encode(bytes)}';
+                                  setModalState(() => imageUrls.add(dataUri));
+                                }
+                              } finally {
+                                setModalState(() => pickingImage = false);
+                              }
+                            },
+                      icon: pickingImage
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.add_photo_alternate_outlined,
+                              color: KuColors.accent),
+                      label: Text(
+                        s.t('رفع صورة من الجهاز', 'Upload Photo'),
+                        style: const TextStyle(
+                          color: KuColors.accent,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (imageUrls.isNotEmpty) ...[
+                  SizedBox(
+                    height: 82,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: imageUrls.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (_, idx) => Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: KuProductImage(
+                              source: imageUrls[idx],
+                              width: 80,
+                              height: 80,
+                            ),
+                          ),
+                          Positioned(
+                            top: 2,
+                            left: 2,
+                            child: InkWell(
+                              onTap: () => setModalState(
+                                  () => imageUrls.removeAt(idx)),
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  color: Colors.black54,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.close_rounded,
+                                    color: Colors.white, size: 14),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+
                 TextField(
                   controller: titleArCtrl,
                   decoration: InputDecoration(
@@ -142,6 +240,7 @@ class MerchantProductsScreen extends ConsumerWidget {
                           sku: skuCtrl.text,
                           priceIqd: price,
                           stock: stock,
+                          imageUrls: imageUrls,
                           submitForReview: submitForReview,
                         );
                     if (ctx.mounted) Navigator.of(ctx).pop();
@@ -178,8 +277,8 @@ class MerchantProductsScreen extends ConsumerWidget {
               icon: Icons.inventory_2_outlined,
               title: s.t('لا توجد منتجات في متجرك بعد', 'No products yet'),
               subtitle: s.t(
-                'أضف منتجك الأول مع السعر بالدينار العراقي وكمية المخزون لإرساله للمراجعة والنشر.',
-                'Add your first product with IQD pricing and inventory count.',
+                'أضف منتجك الأول مع الصور والسعر بالدينار العراقي وكمية المخزون لإرساله للمراجعة والنشر.',
+                'Add your first product with photos, IQD pricing, and stock count.',
               ),
               actionLabel: s.t('إضافة منتج الآن', 'Add First Product'),
               onAction: () => _openProductEditor(context, ref, s),
@@ -207,36 +306,42 @@ class MerchantProductsScreen extends ConsumerWidget {
                       children: [
                         Row(
                           children: [
-                            Expanded(
-                              child: Text(
-                                p.localizedTitle(isArabic: s.isArabic),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14.5,
-                                ),
-                              ),
-                            ),
-                            statusChip,
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Text(
-                              KuCurrency.format(p.priceIqd, isArabic: s.isArabic),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                color: KuColors.accent,
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: KuProductImage(
+                                source: p.imageUrls.isNotEmpty
+                                    ? p.imageUrls.first
+                                    : null,
+                                width: 56,
+                                height: 56,
+                                fallbackIconSize: 26,
                               ),
                             ),
                             const SizedBox(width: 12),
-                            Text(
-                              'SKU: ${p.sku.isEmpty ? '-' : p.sku}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: KuColors.textSecondary,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    p.localizedTitle(isArabic: s.isArabic),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    KuCurrency.format(p.priceIqd,
+                                        isArabic: s.isArabic),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      color: KuColors.accent,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+                            statusChip,
                           ],
                         ),
                         const Divider(height: 18),
@@ -253,7 +358,8 @@ class MerchantProductsScreen extends ConsumerWidget {
                             ),
                             const SizedBox(width: 8),
                             IconButton(
-                              icon: const Icon(Icons.remove_circle_outline, size: 20),
+                              icon: const Icon(Icons.remove_circle_outline,
+                                  size: 20),
                               onPressed: p.stock > 0
                                   ? () => ref
                                       .read(merchantWorkspaceProvider.notifier)

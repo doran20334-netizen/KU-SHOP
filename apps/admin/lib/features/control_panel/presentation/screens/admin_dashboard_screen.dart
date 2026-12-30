@@ -20,8 +20,12 @@ class AdminDashboardScreen extends ConsumerWidget {
       bottomNavigationBar: const AdminShellNav(currentIndex: 0),
       appBar: AppBar(
         title: const KuBrandMark(height: 28, badgeLabel: 'ADMIN'),
-        actions: const [
-          Padding(
+        actions: [
+          KuUpdateAppButton(
+            onRefreshData: () =>
+                ref.read(adminWorkspaceProvider.notifier).loadPlatformData(),
+          ),
+          const Padding(
             padding: EdgeInsets.symmetric(horizontal: 12),
             child: Center(child: KuLanguageButton()),
           ),

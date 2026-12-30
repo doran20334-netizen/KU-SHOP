@@ -77,6 +77,10 @@ class CustomerHomeScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+                KuUpdateAppButton(
+                  onRefreshData: () =>
+                      ref.read(customerStoreProvider.notifier).loadCatalog(),
+                ),
                 IconButton(
                   tooltip: s.wishlist,
                   icon: const Icon(Icons.favorite_border_rounded),

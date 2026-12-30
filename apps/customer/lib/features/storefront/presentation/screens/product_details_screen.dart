@@ -38,7 +38,11 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                 minScale: 1,
                 maxScale: 4,
                 child: Center(
-                  child: Image.network(images[i], fit: BoxFit.contain),
+                  child: KuProductImage(
+                    source: images[i],
+                    fit: BoxFit.contain,
+                    fallbackIconSize: 86,
+                  ),
                 ),
               ),
             ),
@@ -111,9 +115,10 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
                   ? PageView.builder(
                       itemCount: product.imageUrls.length,
                       onPageChanged: (i) => setState(() => _imageIndex = i),
-                      itemBuilder: (_, i) => Image.network(
-                        product.imageUrls[i],
+                      itemBuilder: (_, i) => KuProductImage(
+                        source: product.imageUrls[i],
                         fit: BoxFit.contain,
+                        fallbackIconSize: 86,
                       ),
                     )
                   : const Center(

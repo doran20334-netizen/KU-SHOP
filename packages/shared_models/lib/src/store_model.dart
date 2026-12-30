@@ -19,6 +19,7 @@ enum MerchantApprovalStatus {
 
 class StoreModel {
   final String id;
+  final String publicId;
   final String merchantId;
   final String nameAr;
   final String nameEn;
@@ -39,6 +40,7 @@ class StoreModel {
 
   const StoreModel({
     required this.id,
+    this.publicId = '',
     required this.merchantId,
     required this.nameAr,
     required this.nameEn,
@@ -64,6 +66,7 @@ class StoreModel {
   factory StoreModel.fromMap(String id, Map<String, dynamic> map) {
     return StoreModel(
       id: id,
+      publicId: (map['publicId'] as String?) ?? '',
       merchantId: (map['merchantId'] as String?) ?? '',
       nameAr: (map['nameAr'] as String?) ?? '',
       nameEn: (map['nameEn'] as String?) ?? '',
@@ -87,6 +90,7 @@ class StoreModel {
   }
 
   Map<String, dynamic> toMap() => {
+        'publicId': publicId,
         'merchantId': merchantId,
         'nameAr': nameAr,
         'nameEn': nameEn,

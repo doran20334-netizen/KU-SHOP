@@ -74,9 +74,10 @@ service cloud.firestore {
 
       allow create: if isOwner(uid)
         && request.resource.data.keys().hasOnly([
-          'fullName', 'email', 'phone', 'avatarUrl', 'role',
+          'publicId', 'fullName', 'email', 'phone', 'avatarUrl', 'role',
           'status', 'defaultGovernorate', 'createdAt', 'updatedAt'
         ])
+        && isOptionalString(request.resource.data, 'publicId', 32)
         && isOptionalString(request.resource.data, 'fullName', 120)
         && isOptionalString(request.resource.data, 'email', 160)
         && isOptionalString(request.resource.data, 'phone', 32)
@@ -89,9 +90,12 @@ service cloud.firestore {
         // Self-update: active user may only update safe profile fields (never role/status)
         (isActiveOwner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'fullName', 'phone', 'avatarUrl', 'defaultGovernorate',
+            'publicId', 'fullName', 'phone', 'avatarUrl', 'defaultGovernorate',
             'fcmTokens', 'lastPlatform', 'updatedAt'
           ])
+          && (!('publicId' in request.resource.data.diff(resource.data).affectedKeys())
+              || resource.data.get('publicId', '') == '')
+          && isOptionalString(request.resource.data, 'publicId', 32)
           && isOptionalString(request.resource.data, 'fullName', 120)
           && isOptionalString(request.resource.data, 'phone', 32)
           && isOptionalString(request.resource.data, 'avatarUrl', 500)
@@ -153,10 +157,11 @@ service cloud.firestore {
       // Any active signed-in user may submit a pending merchant application for their own UID
       allow create: if isActiveOwner(merchantId)
         && request.resource.data.keys().hasOnly([
-          'uid', 'storeNameAr', 'businessLicenseRef',
+          'uid', 'publicId', 'storeNameAr', 'businessLicenseRef',
           'approvalStatus', 'isSuspended', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.uid == request.auth.uid
+        && isOptionalString(request.resource.data, 'publicId', 32)
         && isNonEmptyString(request.resource.data.storeNameAr, 120)
         && isNonEmptyString(request.resource.data.businessLicenseRef, 120)
         && request.resource.data.approvalStatus == 'pending'
@@ -183,11 +188,12 @@ service cloud.firestore {
       // Allow active user to create their own pending inactive store during onboarding (storeId == uid)
       allow create: if isActiveOwner(storeId)
         && request.resource.data.keys().hasOnly([
-          'merchantId', 'nameAr', 'nameEn', 'description', 'logoUrl', 'bannerUrl',
+          'publicId', 'merchantId', 'nameAr', 'nameEn', 'description', 'logoUrl', 'bannerUrl',
           'governorate', 'address', 'phone', 'workingHours',
           'rating', 'reviewsCount', 'productsCount', 'commissionRate',
           'approvalStatus', 'isActive', 'isFeatured', 'createdAt', 'updatedAt'
         ])
+        && isOptionalString(request.resource.data, 'publicId', 32)
         && request.resource.data.merchantId == request.auth.uid
         && isNonEmptyString(request.resource.data.nameAr, 120)
         && isOptionalString(request.resource.data, 'nameEn', 120)

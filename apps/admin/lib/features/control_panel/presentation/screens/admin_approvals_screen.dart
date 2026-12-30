@@ -80,7 +80,7 @@ class AdminApprovalsScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${store.governorate} • ${store.address} • ${store.phone}',
+                                '${store.publicId.isNotEmpty ? '${store.publicId} • ' : ''}${store.governorate} • ${store.address} • ${store.phone}',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: KuColors.textSecondary,
@@ -149,30 +149,56 @@ class AdminApprovalsScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      p.localizedTitle(isArabic: s.isArabic),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14.5,
-                                      ),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: KuProductImage(
+                                      source: p.imageUrls.isNotEmpty
+                                          ? p.imageUrls.first
+                                          : null,
+                                      width: 56,
+                                      height: 56,
+                                      fallbackIconSize: 26,
                                     ),
                                   ),
-                                  KuStatusChip.warning(
-                                    s.isArabic
-                                        ? p.status.labelAr
-                                        : p.status.labelEn,
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                p.localizedTitle(
+                                                    isArabic: s.isArabic),
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 14.5,
+                                                ),
+                                              ),
+                                            ),
+                                            KuStatusChip.warning(
+                                              s.isArabic
+                                                  ? p.status.labelAr
+                                                  : p.status.labelEn,
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${p.storeName} • ${KuCurrency.format(p.priceIqd, isArabic: s.isArabic)} • ${s.t('المخزون', 'Stock')}: ${p.stock}',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: KuColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${p.storeName} • ${KuCurrency.format(p.priceIqd, isArabic: s.isArabic)} • ${s.t('المخزون', 'Stock')}: ${p.stock}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: KuColors.textSecondary,
-                                ),
                               ),
                               const SizedBox(height: 10),
                               Row(

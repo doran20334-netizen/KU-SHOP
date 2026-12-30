@@ -5,6 +5,7 @@ import 'package:ku_core/ku_core.dart';
 import 'package:ku_design_system/ku_design_system.dart';
 import 'package:ku_localization/ku_localization.dart';
 import 'package:ku_shared_models/ku_shared_models.dart';
+import 'package:ku_shared_widgets/ku_shared_widgets.dart';
 import '../providers/customer_store_provider.dart';
 
 class LuxuryProductCard extends ConsumerWidget {
@@ -47,26 +48,19 @@ class LuxuryProductCard extends ConsumerWidget {
                         top: Radius.circular(KuRadius.lg - 1),
                       ),
                     ),
-                    child: product.imageUrls.isNotEmpty
-                        ? ClipRRect(
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(KuRadius.lg - 1),
-                            ),
-                            child: Image.network(
-                              product.imageUrls.first,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(
-                                Icons.inventory_2_outlined,
-                                size: 42,
-                                color: KuColors.textMuted,
-                              ),
-                            ),
-                          )
-                        : const Icon(
-                            Icons.inventory_2_outlined,
-                            size: 42,
-                            color: KuColors.textMuted,
-                          ),
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(KuRadius.lg - 1),
+                      ),
+                      child: KuProductImage(
+                        source: product.imageUrls.isNotEmpty
+                            ? product.imageUrls.first
+                            : null,
+                        width: double.infinity,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
                   ),
                   if (discount > 0)
                     Positioned(

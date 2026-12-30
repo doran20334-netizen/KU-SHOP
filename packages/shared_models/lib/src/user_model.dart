@@ -22,6 +22,7 @@ enum KuUserRole {
 
 class KuUser {
   final String uid;
+  final String publicId;
   final String fullName;
   final String email;
   final String phone;
@@ -33,6 +34,7 @@ class KuUser {
 
   const KuUser({
     required this.uid,
+    this.publicId = '',
     required this.fullName,
     required this.email,
     required this.phone,
@@ -48,6 +50,7 @@ class KuUser {
   factory KuUser.fromMap(String uid, Map<String, dynamic> map) {
     return KuUser(
       uid: uid,
+      publicId: (map['publicId'] as String?) ?? '',
       fullName: (map['fullName'] as String?) ?? '',
       email: (map['email'] as String?) ?? '',
       phone: (map['phone'] as String?) ?? '',
@@ -59,6 +62,7 @@ class KuUser {
   }
 
   Map<String, dynamic> toMap() => {
+        'publicId': publicId,
         'fullName': fullName,
         'email': email,
         'phone': phone,
@@ -69,6 +73,7 @@ class KuUser {
       };
 
   KuUser copyWith({
+    String? publicId,
     String? fullName,
     String? email,
     String? phone,
@@ -79,6 +84,7 @@ class KuUser {
   }) {
     return KuUser(
       uid: uid,
+      publicId: publicId ?? this.publicId,
       fullName: fullName ?? this.fullName,
       email: email ?? this.email,
       phone: phone ?? this.phone,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ku_core/ku_core.dart';
@@ -136,12 +137,65 @@ class MerchantProfileScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        if (store != null)
-                          KuStatusChip.success(
-                            s.isArabic
-                                ? store.approvalStatus.labelAr
-                                : store.approvalStatus.labelEn,
-                          ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (store != null)
+                              KuStatusChip.success(
+                                s.isArabic
+                                    ? store.approvalStatus.labelAr
+                                    : store.approvalStatus.labelEn,
+                              ),
+                            if (store != null && store.publicId.isNotEmpty)
+                              InkWell(
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: () {
+                                  Clipboard.setData(
+                                      ClipboardData(text: store.publicId));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        s.t(
+                                          'تم نسخ معرّف التاجر: ${store.publicId}',
+                                          'Merchant ID copied: ${store.publicId}',
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: KuColors.accentSoft,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                        color: KuColors.accentBorder),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'ID: ${store.publicId}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: KuColors.accent,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.copy_rounded,
+                                          size: 12, color: KuColors.accent),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -226,6 +280,18 @@ class MerchantProfileScreen extends ConsumerWidget {
                   onChanged: (_) => ref
                       .read(merchantWorkspaceProvider.notifier)
                       .toggleThemeMode(),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: KuUpdateAppButton(
+                      compact: false,
+                      onRefreshData: () => ref
+                          .read(merchantWorkspaceProvider.notifier)
+                          .loadMerchantData(),
+                    ),
+                  ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.logout_rounded, color: KuColors.danger),

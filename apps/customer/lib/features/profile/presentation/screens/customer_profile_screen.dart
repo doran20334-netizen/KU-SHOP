@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ku_design_system/ku_design_system.dart';
@@ -159,6 +160,64 @@ class CustomerProfileScreen extends ConsumerWidget {
                           fontSize: 12.5,
                         ),
                       ),
+                      if (user != null && user.publicId.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () {
+                            Clipboard.setData(ClipboardData(text: user.publicId));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  s.t(
+                                    'تم نسخ معرّف العميل: ${user.publicId}',
+                                    'Customer ID copied: ${user.publicId}',
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: KuColors.accent.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.badge_outlined,
+                                  size: 13,
+                                  color: KuColors.accent,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'ID: ${user.publicId}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Icon(
+                                  Icons.copy_rounded,
+                                  size: 12,
+                                  color: Colors.white.withValues(alpha: 0.78),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -244,7 +303,7 @@ class CustomerProfileScreen extends ConsumerWidget {
 
           const SizedBox(height: 14),
 
-          // 4. Preferences Section (Language & Theme)
+          // 4. Preferences Section (Language, Theme & Instant App Update)
           _SectionCard(
             title: s.t('التفضيلات والإعدادات', 'Preferences'),
             children: [
@@ -264,6 +323,17 @@ class CustomerProfileScreen extends ConsumerWidget {
                 title: s.t('اللغة (العربية / English)', 'Language (AR / EN)'),
                 trailingText: s.isArabic ? 'العربية' : 'English',
                 onTap: () => ref.read(kuLocaleProvider.notifier).toggle(),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: KuUpdateAppButton(
+                    compact: false,
+                    onRefreshData: () =>
+                        ref.read(customerStoreProvider.notifier).loadCatalog(),
+                  ),
+                ),
               ),
             ],
           ),

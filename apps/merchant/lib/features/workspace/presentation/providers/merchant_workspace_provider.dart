@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ku_core/ku_core.dart';
 import 'package:ku_shared_models/ku_shared_models.dart';
 import 'package:ku_shared_services/ku_shared_services.dart';
 
@@ -135,8 +136,10 @@ class MerchantWorkspaceNotifier extends StateNotifier<MerchantWorkspaceState> {
     if (user == null || !KuFirebaseClient.isInitialized) return;
     final db = KuFirebaseClient.firestore;
 
+    final merchantPublicId = KuIdGenerator.merchantId();
     final store = StoreModel(
       id: user.uid,
+      publicId: merchantPublicId,
       merchantId: user.uid,
       nameAr: nameAr.trim(),
       nameEn: nameEn.trim(),
@@ -150,6 +153,7 @@ class MerchantWorkspaceNotifier extends StateNotifier<MerchantWorkspaceState> {
 
     await db.collection('merchants').doc(user.uid).set({
       'uid': user.uid,
+      'publicId': merchantPublicId,
       'storeNameAr': store.nameAr,
       'businessLicenseRef': businessLicenseRef.trim(),
       'approvalStatus': MerchantApprovalStatus.pending.value,
@@ -178,6 +182,7 @@ class MerchantWorkspaceNotifier extends StateNotifier<MerchantWorkspaceState> {
     required int priceIqd,
     int? originalPriceIqd,
     required int stock,
+    required List<String> imageUrls,
     required bool submitForReview,
   }) async {
     final user = _ref.read(kuSessionProvider).user;
@@ -203,6 +208,7 @@ class MerchantWorkspaceNotifier extends StateNotifier<MerchantWorkspaceState> {
       priceIqd: priceIqd,
       originalPriceIqd: originalPriceIqd,
       stock: stock,
+      imageUrls: imageUrls,
       status: status,
     );
 

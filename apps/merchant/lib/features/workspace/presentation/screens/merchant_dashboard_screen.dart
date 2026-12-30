@@ -20,8 +20,12 @@ class MerchantDashboardScreen extends ConsumerWidget {
       bottomNavigationBar: const MerchantShellNav(currentIndex: 0),
       appBar: AppBar(
         title: const KuBrandMark(height: 28, badgeLabel: 'MERCHANT'),
-        actions: const [
-          Padding(
+        actions: [
+          KuUpdateAppButton(
+            onRefreshData: () =>
+                ref.read(merchantWorkspaceProvider.notifier).loadMerchantData(),
+          ),
+          const Padding(
             padding: EdgeInsets.symmetric(horizontal: 12),
             child: Center(child: KuLanguageButton()),
           ),
@@ -47,13 +51,15 @@ class MerchantDashboardScreen extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        ws.store?.localizedName(isArabic: s.isArabic) ??
-                            s.t('متجر التاجر', 'Merchant Store'),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
+                      Expanded(
+                        child: Text(
+                          ws.store?.localizedName(isArabic: s.isArabic) ??
+                              s.t('متجر التاجر', 'Merchant Store'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
                       KuStatusChip.accent(
@@ -61,6 +67,26 @@ class MerchantDashboardScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
+                  if (ws.store != null && ws.store!.publicId.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${s.t('معرّف التاجر', 'Merchant ID')}: ${ws.store!.publicId}',
+                        style: const TextStyle(
+                          color: KuColors.accentBorder,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Text(
                     KuCurrency.format(

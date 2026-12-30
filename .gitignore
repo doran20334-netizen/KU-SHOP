@@ -32,3 +32,4 @@ backend/functions/lib/
 preview_portal/public/customer/
 preview_portal/public/merchant/
 preview_portal/public/admin/
+.deploy/

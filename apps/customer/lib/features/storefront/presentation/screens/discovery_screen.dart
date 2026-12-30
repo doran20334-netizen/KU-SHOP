@@ -231,26 +231,49 @@ class _DiscoveryScreenState extends ConsumerState<DiscoveryScreen> {
             ),
           const SizedBox(height: 8),
           Expanded(
-            child: filtered.isEmpty
-                ? KuEmptyState(
-                    icon: Icons.search_off_rounded,
-                    title: s.t('لا توجد منتجات مطابقة', 'No matching products'),
-                    subtitle: s.t(
-                      'جرب تغيير كلمات البحث أو إعادة ضبط الفلاتر، أو أضف منتجات جديدة من تطبيق التاجر.',
-                      'Try adjusting your search or filters, or publish products from KU SHOP Merchant.',
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 900),
+              switchInCurve: Curves.easeOutQuart,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                final slide = Tween<Offset>(
+                  begin: const Offset(0, 0.04),
+                  end: Offset.zero,
+                ).animate(animation);
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(position: slide, child: child),
+                );
+              },
+              child: filtered.isEmpty
+                  ? KeyedSubtree(
+                      key: ValueKey(
+                          'empty_${_selectedCategoryId ?? 'all'}_$_sortBy'),
+                      child: KuEmptyState(
+                        icon: Icons.search_off_rounded,
+                        title:
+                            s.t('لا توجد منتجات مطابقة', 'No matching products'),
+                        subtitle: s.t(
+                          'جرب تغيير كلمات البحث أو إعادة ضبط الفلاتر، أو أضف منتجات جديدة من تطبيق التاجر.',
+                          'Try adjusting your search or filters, or publish products from KU SHOP Merchant.',
+                        ),
+                      ),
+                    )
+                  : GridView.builder(
+                      key: ValueKey(
+                          'grid_${_selectedCategoryId ?? 'all'}_${_sortBy}_$_onlyInStock'),
+                      padding: const EdgeInsets.all(16),
+                      itemCount: filtered.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: gridCols,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 0.68,
+                      ),
+                      itemBuilder: (_, i) =>
+                          LuxuryProductCard(product: filtered[i]),
                     ),
-                  )
-                : GridView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: filtered.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: gridCols,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.68,
-                    ),
-                    itemBuilder: (_, i) => LuxuryProductCard(product: filtered[i]),
-                  ),
+            ),
           ),
         ],
       ),

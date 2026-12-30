@@ -15,12 +15,32 @@ class CustomerShellNav extends ConsumerWidget {
     final s = KuStrings.of(context);
     final cartCount = ref.watch(customerStoreProvider).cartCount;
 
-    return NavigationBar(
-      selectedIndex: currentIndex,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      indicatorColor: KuColors.accentSoft,
-      elevation: 0,
-      onDestinationSelected: (index) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: isDark ? KuColors.darkBorder : KuColors.border,
+          ),
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 14,
+                  offset: const Offset(0, -3),
+                ),
+              ],
+      ),
+      child: NavigationBar(
+        selectedIndex: currentIndex,
+        animationDuration: const Duration(milliseconds: 600),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        indicatorColor: KuColors.accentSoft,
+        elevation: 0,
+        onDestinationSelected: (index) {
+          if (index == currentIndex) return;
         switch (index) {
           case 0:
             context.go('/home');
@@ -75,6 +95,7 @@ class CustomerShellNav extends ConsumerWidget {
           label: s.profile,
         ),
       ],
+      ),
     );
   }
 }

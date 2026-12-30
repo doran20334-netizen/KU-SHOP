@@ -589,41 +589,63 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                   },
                 ),
               )
-            else ...[
+            else
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _SectionHeader(
-                    title: _activeCategoryId == null
-                        ? s.t('أحدث المنتجات المختارة لك', 'Picked For You')
-                        : store.categories
-                            .cast<CategoryModel?>()
-                            .firstWhere((c) => c?.id == _activeCategoryId,
-                                orElse: () => null)
-                            ?.label(isArabic: s.isArabic) ??
-                            s.t('المنتجات', 'Products'),
-                    actionLabel: s.viewAll,
-                    onAction: () => context.go('/discover'),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 900),
+                  switchInCurve: Curves.easeOutQuart,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    final slide = Tween<Offset>(
+                      begin: const Offset(0, 0.045),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(position: slide, child: child),
+                    );
+                  },
+                  child: Column(
+                    key: ValueKey('cat_section_${_activeCategoryId ?? 'all'}'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _SectionHeader(
+                          title: _activeCategoryId == null
+                              ? s.t('أحدث المنتجات المختارة لك', 'Picked For You')
+                              : store.categories
+                                      .cast<CategoryModel?>()
+                                      .firstWhere(
+                                          (c) => c?.id == _activeCategoryId,
+                                          orElse: () => null)
+                                      ?.label(isArabic: s.isArabic) ??
+                                  s.t('المنتجات', 'Products'),
+                          actionLabel: s.viewAll,
+                          onAction: () => context.go('/discover'),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: filteredProducts.length,
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: gridCols,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.66,
+                          ),
+                          itemBuilder: (context, index) => LuxuryProductCard(
+                              product: filteredProducts[index]),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: gridCols,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.66,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) =>
-                        LuxuryProductCard(product: filteredProducts[index]),
-                    childCount: filteredProducts.length,
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),

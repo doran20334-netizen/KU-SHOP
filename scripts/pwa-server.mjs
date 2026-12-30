@@ -22,6 +22,7 @@ const MIME_TYPES = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.map': 'application/json',
+  '.apk': 'application/vnd.android.package-archive',
 };
 
 const NO_CACHE_FILES = new Set([
@@ -35,15 +36,22 @@ const NO_CACHE_FILES = new Set([
 function serveFile(res, filePath, urlPath) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-  const cacheControl = NO_CACHE_FILES.has(urlPath)
-    ? 'no-cache, no-store, must-revalidate'
-    : 'public, max-age=3600';
+  const cacheControl =
+    NO_CACHE_FILES.has(urlPath) || ext === '.apk'
+      ? 'no-cache, no-store, must-revalidate'
+      : 'public, max-age=3600';
 
-  res.writeHead(200, {
+  const headers = {
     'Content-Type': contentType,
     'Cache-Control': cacheControl,
     'X-Content-Type-Options': 'nosniff',
-  });
+  };
+  if (ext === '.apk') {
+    headers['Content-Disposition'] = `attachment; filename="${path.basename(filePath)}"`;
+    headers['Content-Length'] = String(fs.statSync(filePath).size);
+  }
+
+  res.writeHead(200, headers);
   fs.createReadStream(filePath).pipe(res);
 }
 

@@ -13,11 +13,17 @@ class KuTheme {
   static Future<void> preloadFonts() async {
     try {
       final loader = FontLoader(_fontFamily);
-      loader.addFont(
-        rootBundle.load(
-          'packages/ku_design_system/assets/fonts/Cairo-Variable.ttf',
-        ),
-      );
+      for (final file in const [
+        'Cairo-Regular.ttf',
+        'Cairo-Medium.ttf',
+        'Cairo-SemiBold.ttf',
+        'Cairo-Bold.ttf',
+        'Cairo-ExtraBold.ttf',
+      ]) {
+        loader.addFont(
+          rootBundle.load('packages/ku_design_system/assets/fonts/$file'),
+        );
+      }
       await loader.load();
     } catch (_) {}
   }

@@ -1,13 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'ku_colors.dart';
 import 'ku_tokens.dart';
 
 class KuTheme {
   KuTheme._();
 
+  static const String _fontFamily = 'packages/ku_design_system/Cairo';
+
+  static TextStyle _cairo({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+  }) =>
+      TextStyle(
+        fontFamily: _fontFamily,
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+      );
+
   static ThemeData light() {
-    final textTheme = GoogleFonts.cairoTextTheme().apply(
+    final base = ThemeData.light(useMaterial3: true);
+    final textTheme = base.textTheme.apply(
+      fontFamily: _fontFamily,
       bodyColor: KuColors.charcoal,
       displayColor: KuColors.charcoal,
     );
@@ -15,6 +30,7 @@ class KuTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      fontFamily: _fontFamily,
       scaffoldBackgroundColor: KuColors.white,
       colorScheme: const ColorScheme.light(
         primary: KuColors.charcoal,
@@ -32,7 +48,7 @@ class KuTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.cairo(
+        titleTextStyle: _cairo(
           fontSize: 18,
           fontWeight: FontWeight.w800,
           color: KuColors.charcoal,
@@ -57,7 +73,7 @@ class KuTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(KuRadius.md),
           ),
-          textStyle: GoogleFonts.cairo(
+          textStyle: _cairo(
             fontSize: 15,
             fontWeight: FontWeight.w800,
           ),
@@ -71,7 +87,7 @@ class KuTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(KuRadius.md),
           ),
-          textStyle: GoogleFonts.cairo(
+          textStyle: _cairo(
             fontSize: 14.5,
             fontWeight: FontWeight.w700,
           ),
@@ -84,7 +100,7 @@ class KuTheme {
           horizontal: 16,
           vertical: 15,
         ),
-        hintStyle: GoogleFonts.cairo(
+        hintStyle: _cairo(
           color: KuColors.textMuted,
           fontSize: 13.5,
         ),
@@ -113,12 +129,17 @@ class KuTheme {
   }
 
   static ThemeData dark() {
-    final textTheme = GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme)
-        .apply(bodyColor: KuColors.white, displayColor: KuColors.white);
+    final base = ThemeData.dark(useMaterial3: true);
+    final textTheme = base.textTheme.apply(
+      fontFamily: _fontFamily,
+      bodyColor: KuColors.white,
+      displayColor: KuColors.white,
+    );
 
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: _fontFamily,
       scaffoldBackgroundColor: KuColors.darkBg,
       colorScheme: const ColorScheme.dark(
         primary: KuColors.accent,
@@ -134,7 +155,7 @@ class KuTheme {
         foregroundColor: KuColors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        titleTextStyle: GoogleFonts.cairo(
+        titleTextStyle: _cairo(
           fontSize: 18,
           fontWeight: FontWeight.w800,
           color: KuColors.white,
@@ -157,7 +178,7 @@ class KuTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(KuRadius.md),
           ),
-          textStyle: GoogleFonts.cairo(
+          textStyle: _cairo(
             fontSize: 15,
             fontWeight: FontWeight.w800,
           ),

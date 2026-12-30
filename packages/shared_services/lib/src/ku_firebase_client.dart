@@ -16,6 +16,13 @@ class KuFirebaseClient {
     if (_initialized) return;
     try {
       await Firebase.initializeApp(options: options);
+      if (kIsWeb) {
+        try {
+          await FirebaseAuth.instance.setPersistence(Persistence.LOCAL);
+        } catch (e) {
+          debugPrint('FirebaseAuth setPersistence warning: $e');
+        }
+      }
       _initialized = true;
     } catch (e) {
       debugPrint('KuFirebaseClient init warning: $e');

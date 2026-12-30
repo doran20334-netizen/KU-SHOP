@@ -1,8 +1,9 @@
 import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 
-/// Unregisters stale PWA service workers, clears browser caches, and reloads
-/// cleanly so users receive design & feature updates without reinstalling!
+/// Unregisters stale PWA service workers, clears browser Cache Storage, and
+/// performs a cache-busting reload so installed PWAs pick up design & code
+/// updates immediately without uninstalling/reinstalling.
 Future<void> triggerPwaHardUpdate() async {
   try {
     final sw = web.window.navigator.serviceWorker;
@@ -19,5 +20,11 @@ Future<void> triggerPwaHardUpdate() async {
     }
   } catch (_) {}
 
-  web.window.location.reload();
+  try {
+    final loc = web.window.location;
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    loc.replace('${loc.origin}${loc.pathname}?ku_v=$ts');
+  } catch (_) {
+    web.window.location.reload();
+  }
 }

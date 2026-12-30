@@ -22,6 +22,7 @@ class _MerchantLoginScreenState extends ConsumerState<MerchantLoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _obscure = true;
+  bool _autoChecking = false;
 
   @override
   void dispose() {
@@ -63,6 +64,27 @@ class _MerchantLoginScreenState extends ConsumerState<MerchantLoginScreen> {
   Widget build(BuildContext context) {
     final s = KuStrings.of(context);
     final session = ref.watch(kuSessionProvider);
+
+    if (session.isInitializing ||
+        (session.isAuthenticated && !_autoChecking && !session.isBusy)) {
+      if (session.isAuthenticated && !_autoChecking && !session.isBusy) {
+        _autoChecking = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _afterAuth());
+      }
+      return const Scaffold(
+        backgroundColor: KuColors.white,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              KuBrandMark(height: 40, badgeLabel: 'MERCHANT'),
+              SizedBox(height: 18),
+              CircularProgressIndicator(color: KuColors.accent),
+            ],
+          ),
+        ),
+      );
+    }
 
     return KuAuthScaffold(
       appBadge: s.t('بوابة التجار', 'MERCHANT'),

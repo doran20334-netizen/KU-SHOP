@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ku_core/ku_core.dart';
 import 'package:ku_shared_models/ku_shared_models.dart';
 import 'ku_auth_service.dart';
+import 'ku_firebase_client.dart';
 
 class KuSessionState {
   final KuUser? user;
@@ -71,8 +72,8 @@ class KuSessionNotifier extends StateNotifier<KuSessionState> {
       }
     });
 
-    // If Firebase wasn't initialized (e.g. unit test environment), exit init state cleanly.
-    if (_authService.currentFirebaseUser == null) {
+    // Only exit init state synchronously in unit tests where Firebase isn't initialized.
+    if (!KuFirebaseClient.isInitialized) {
       state = state.copyWith(isInitializing: false);
     }
   }

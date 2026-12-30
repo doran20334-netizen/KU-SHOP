@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KU SHOP — بوابة المعاينة الحية للتطبيقات الثلاثة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Cairo', system-ui, sans-serif;
+      background: #F6F7F9;
+      color: #18181B;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .wrap { max-width: 820px; width: 100%; }
+    .header {
+      background: #18181B;
+      color: #FFFFFF;
+      border-radius: 22px;
+      padding: 28px 26px;
+      margin-bottom: 20px;
+    }
+    .badge {
+      display: inline-block;
+      background: #EA580C;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 26px; font-weight: 900; margin-bottom: 6px; }
+    .sub { color: rgba(255,255,255,.78); font-size: 14px; line-height: 1.6; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 18px;
+      padding: 22px;
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: #EA580C;
+      box-shadow: 0 12px 26px rgba(24,24,27,.08);
+    }
+    .tag {
+      display: inline-block;
+      align-self: flex-start;
+      background: #FFF7ED;
+      color: #EA580C;
+      border: 1px solid #FED7AA;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+    .card h2 { font-size: 18px; font-weight: 900; }
+    .card p { font-size: 13px; color: #52525B; line-height: 1.55; flex: 1; }
+    .btn {
+      margin-top: 8px;
+      background: #18181B;
+      color: #fff;
+      text-align: center;
+      padding: 11px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 13.5px;
+    }
+    .card:hover .btn { background: #EA580C; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="badge">KU SHOP — منظومة متعددة البائعين</div>
+      <h1>بوابة المعاينة الحية للتطبيقات الثلاثة</h1>
+      <p class="sub">
+        اختر أي تطبيق لمعاينته مباشرة من متصفحك بالهوية البصرية الجديدة (أبيض + فحمي + برتقالي أنيق) مع دعم العربية RTL والإنجليزية LTR والدينار العراقي (د.ع) والربط الحي بقاعدة البيانات ku-shop-db.
+      </p>
+    </div>
+
+    <div class="grid">
+      <a class="card" href="/customer/">
+        <span class="tag">CUSTOMER</span>
+        <h2>تطبيق العميل</h2>
+        <p>التسوق، البحث والفلترة، تفاصيل المنتج والمتغيرات، السلة، الدفع عند الاستلام، الطلبات، والملف الشخصي المتكامل.</p>
+        <div class="btn">فتح معاينة العميل</div>
+      </a>
+
+      <a class="card" href="/merchant/">
+        <span class="tag">MERCHANT</span>
+        <h2>تطبيق التاجر</h2>
+        <p>تسجيل المتجر والتوثيق، لوحة المبيعات والأرباح والعمولات، إدارة المنتجات والمخزون، الطلبات الواردة، وطلبات السحب.</p>
+        <div class="btn">فتح معاينة التاجر</div>
+      </a>
+
+      <a class="card" href="/admin/">
+        <span class="tag">ADMIN</span>
+        <h2>تطبيق الإدارة</h2>
+        <p>لوحة المنصة المحمية بصلاحيات RBAC، اعتماد التجار والمنتجات، إدارة المستخدمين والطلبات، العمولات والسحوبات.</p>
+        <div class="btn">فتح معاينة الإدارة</div>
+      </a>
+    </div>
+  </div>
+</body>
+</html>

@@ -27,3 +27,8 @@ backend/functions/lib/
 .DS_Store
 *.iml
 *.log
+
+# Compiled Web Preview bundles
+preview_portal/public/customer/
+preview_portal/public/merchant/
+preview_portal/public/admin/

@@ -1,0 +1,68 @@
+{
+  "project_info": {
+    "project_number": "647301512669",
+    "project_id": "coral-precinct-mvc14",
+    "storage_bucket": "coral-precinct-mvc14.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:647301512669:android:a15d3290af1733a2300a34",
+        "android_client_info": {
+          "package_name": "com.kushop.ku_shop"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "647301512669-3u815d05cn6fca5fm1m2dhpaj5hqfdb9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBz0Urg7MxjQ3n2MfHnBW4F-lZ190EQoL8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "647301512669-3u815d05cn6fca5fm1m2dhpaj5hqfdb9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:647301512669:android:4b12162d5381e9c5300a34",
+        "android_client_info": {
+          "package_name": "com.kushop.ku_shop_customer"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "647301512669-3u815d05cn6fca5fm1m2dhpaj5hqfdb9.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBz0Urg7MxjQ3n2MfHnBW4F-lZ190EQoL8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "647301512669-3u815d05cn6fca5fm1m2dhpaj5hqfdb9.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

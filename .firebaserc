@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "coral-precinct-mvc14",
+    "production": "coral-precinct-mvc14"
+  }
+}

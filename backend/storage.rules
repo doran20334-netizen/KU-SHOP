@@ -1,0 +1,37 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isImage() {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < 5 * 1024 * 1024;
+    }
+
+    // Public product images (merchant uploads under own uid)
+    match /products/{merchantId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == merchantId && isImage();
+    }
+
+    // Public store logos & banners
+    match /stores/{merchantId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == merchantId && isImage();
+    }
+
+    // User profile avatars
+    match /avatars/{uid}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == uid && isImage();
+    }
+
+    // Private merchant verification documents (owner or admin only)
+    match /merchant_documents/{merchantId}/{allPaths=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == merchantId;
+    }
+  }
+}

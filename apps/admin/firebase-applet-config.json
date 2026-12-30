@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyABbBTElwJW-RkUxa9P1azzNcu7Bf8twMk",
+  "appId": "1:647301512669:web:8d92cbbfa652201d300a34",
+  "authDomain": "coral-precinct-mvc14.firebaseapp.com",
+  "messagingSenderId": "647301512669",
+  "projectId": "coral-precinct-mvc14",
+  "projectNumber": "647301512669",
+  "storageBucket": "coral-precinct-mvc14.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "ku-shop-db"
+}

@@ -1,0 +1,29 @@
+# Dart & Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+**/build/
+**/.dart_tool/
+
+# Android & Signing Secrets (NEVER COMMIT)
+*.jks
+*.keystore
+key.properties
+local.properties
+**/android/local.properties
+
+# Firebase & Cloud Secrets (NEVER COMMIT)
+*service-account*.json
+*.env
+.env.*
+backend/functions/node_modules/
+backend/functions/lib/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+*.iml
+*.log

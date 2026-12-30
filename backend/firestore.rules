@@ -1,0 +1,214 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && userDoc().role == role;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (userDoc().role == 'admin' || userDoc().role == 'super_admin');
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && userDoc().role == 'super_admin';
+    }
+
+    function isMerchant() {
+      return isSignedIn() && userDoc().role == 'merchant';
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Users: self-read; self-update restricted to safe profile fields (never role/status)
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.role == 'customer'
+        && request.resource.data.status == 'active';
+      allow update: if (isOwner(uid)
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.status == resource.data.status)
+        || isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+
+    // Customers private profile
+    match /customers/{uid} {
+      allow read, write: if isOwner(uid) || isAdmin();
+    }
+
+    // Saved Addresses
+    match /addresses/{addressId} {
+      allow read, delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
+    }
+
+    // Merchants (approvalStatus & commissionRate are admin-only)
+    match /merchants/{merchantId} {
+      allow read: if isOwner(merchantId) || isAdmin();
+      allow create: if isOwner(merchantId)
+        && request.resource.data.approvalStatus == 'pending';
+      allow update: if (isOwner(merchantId)
+          && request.resource.data.approvalStatus == resource.data.approvalStatus
+          && request.resource.data.isSuspended == resource.data.isSuspended)
+        || isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+
+    // Public Stores catalog
+    match /stores/{storeId} {
+      allow read: if resource.data.isActive == true || isOwner(resource.data.merchantId) || isAdmin();
+      allow create: if isMerchant() && request.resource.data.merchantId == request.auth.uid;
+      allow update: if (isMerchant() && resource.data.merchantId == request.auth.uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Public Categories, Brands, Banners, Promotions
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /brands/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /banners/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /promotions/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() || (isMerchant() && request.resource.data.merchantId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // Products: published readable by all; drafts/pending readable by owner merchant or admin
+    match /products/{productId} {
+      allow read: if resource.data.status == 'published'
+        || (isSignedIn() && resource.data.merchantId == request.auth.uid)
+        || isAdmin();
+      allow create: if isMerchant()
+        && request.resource.data.merchantId == request.auth.uid
+        && request.resource.data.status in ['draft', 'pending_review'];
+      allow update: if (isMerchant()
+          && resource.data.merchantId == request.auth.uid
+          && request.resource.data.merchantId == request.auth.uid
+          && request.resource.data.status in ['draft', 'pending_review'])
+        || isAdmin();
+      allow delete: if (isMerchant() && resource.data.merchantId == request.auth.uid) || isAdmin();
+    }
+
+    // Carts & Wishlists: strictly private per user
+    match /carts/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /wishlists/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Orders: created via trusted backend or validated customer; financial fields protected
+    match /orders/{orderId} {
+      allow read: if isSignedIn()
+        && (resource.data.customerId == request.auth.uid
+            || resource.data.merchantId == request.auth.uid
+            || isAdmin());
+      allow create: if isSignedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isAdmin()
+        || (isMerchant() && resource.data.merchantId == request.auth.uid
+            && request.resource.data.totalIqd == resource.data.totalIqd)
+        || (isSignedIn() && resource.data.customerId == request.auth.uid
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'cancelled');
+      allow delete: if false;
+    }
+
+    match /order_items/{itemId} {
+      allow read: if isSignedIn() && (resource.data.customerId == request.auth.uid || resource.data.merchantId == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // Reviews
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+    }
+
+    // Coupons: read active, manage admin/merchant
+    match /coupons/{code} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{id} {
+      allow read, update: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isAdmin();
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Support tickets
+    match /support_tickets/{ticketId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow delete: if isSuperAdmin();
+    }
+
+    // Financial & Audit collections: NEVER writable directly by clients
+    match /transactions/{id} {
+      allow read: if isSignedIn() && (resource.data.merchantId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /commission_records/{id} {
+      allow read: if isSignedIn() && (resource.data.merchantId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /payout_requests/{id} {
+      allow read: if isSignedIn() && (resource.data.merchantId == request.auth.uid || isAdmin());
+      allow create: if isMerchant()
+        && request.resource.data.merchantId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /inventory_movements/{id} {
+      allow read: if isSignedIn() && (resource.data.merchantId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /admin_logs/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /platform_settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

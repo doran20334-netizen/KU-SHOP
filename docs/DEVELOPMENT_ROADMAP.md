@@ -3,7 +3,7 @@
 ## المراحل الـ 13 المعتمدة
 - [x] **المرحلة 1:** فحص المستودع والتخطيط المعماري.
 - [x] **المرحلة 2:** إنشاء هيكلية `KU-SHOP/` وتهيئة Firebase للـ 3 تطبيقات والتوثيق.
-- [ ] **المرحلة 3:** بناء الحزم المشتركة (`design_system`, `localization`, `core`, `shared_models`, `shared_services`, `shared_widgets`).
+- [x] **المرحلة 3:** بناء الحزم المشتركة (`design_system`, `localization`, `core`, `shared_models`, `shared_services`, `shared_widgets`).
 - [ ] **المرحلة 4:** المصادقة وإدارة الأدوار وحماية المسارات.
 - [ ] **المرحلة 5:** تطبيق العميل (`KU SHOP CUSTOMER`).
 - [ ] **المرحلة 6:** تطبيق التاجر (`KU SHOP MERCHANT`).

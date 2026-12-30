@@ -1,0 +1,16 @@
+name: ku_shared_models
+description: Shared Firestore domain entities and order state machine for KU SHOP.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

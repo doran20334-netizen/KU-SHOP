@@ -1,0 +1,17 @@
+name: ku_design_system
+description: Premium white, deep charcoal, and elegant orange design system for KU SHOP.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_fonts: ^6.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'ku_colors.dart';
 import 'ku_tokens.dart';
 
@@ -6,6 +7,20 @@ class KuTheme {
   KuTheme._();
 
   static const String _fontFamily = 'packages/ku_design_system/Cairo';
+
+  /// Loads the bundled Arabic+Latin Cairo font into Skia/CanvasKit memory
+  /// BEFORE `runApp()` renders frame 1, eliminating any symbol/tofu flash.
+  static Future<void> preloadFonts() async {
+    try {
+      final loader = FontLoader(_fontFamily);
+      loader.addFont(
+        rootBundle.load(
+          'packages/ku_design_system/assets/fonts/Cairo-Variable.ttf',
+        ),
+      );
+      await loader.load();
+    } catch (_) {}
+  }
 
   static TextStyle _cairo({
     double? fontSize,

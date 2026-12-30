@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:ku_core/ku_core.dart';
 import 'package:ku_design_system/ku_design_system.dart';
 import 'package:ku_localization/ku_localization.dart';
@@ -8,9 +10,286 @@ import 'package:ku_shared_widgets/ku_shared_widgets.dart';
 import '../providers/admin_workspace_provider.dart';
 import '../widgets/admin_shell_nav.dart';
 
-/// Sections 7.C & 7.D: Merchant Store Approvals & Product Moderation Queue.
+/// Sections 7.C & 7.D: Merchant Store Approvals, Product Moderation & Direct Admin Product Publishing.
 class AdminApprovalsScreen extends ConsumerWidget {
   const AdminApprovalsScreen({super.key});
+
+  void _openAddProductDialog(BuildContext context, WidgetRef ref, KuStrings s) {
+    final ws = ref.read(adminWorkspaceProvider);
+    final stores = ws.stores;
+    if (stores.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t(
+              'لا يوجد متجر مسجل بعد لربط المنتج به.',
+              'No store registered yet to attach this product to.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    StoreModel selectedStore = stores.firstWhere(
+      (st) => st.approvalStatus == MerchantApprovalStatus.approved,
+      orElse: () => stores.first,
+    );
+    String selectedCategory = 'electronics';
+    final titleCtrl = TextEditingController();
+    final brandCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    final origPriceCtrl = TextEditingController();
+    final stockCtrl = TextEditingController(text: '10');
+    final List<String> pickedImages = [];
+    bool picking = false;
+    bool saving = false;
+
+    const categories = [
+      ('electronics', 'إلكترونيات وهواتف', 'Electronics'),
+      ('fashion', 'أزياء وموضة', 'Fashion'),
+      ('perfumes', 'عطور وتجميل', 'Perfumes & Beauty'),
+      ('watches', 'ساعات وإكسسوارات', 'Watches & Accessories'),
+      ('home', 'المنزل والمطبخ', 'Home & Kitchen'),
+    ];
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: Text(s.t('إضافة منتج جديد (نشر مباشر)', 'Add New Product (Publish Now)')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: selectedStore.id,
+                  decoration: InputDecoration(
+                    labelText: s.t('المتجر', 'Store'),
+                  ),
+                  items: stores
+                      .map(
+                        (st) => DropdownMenuItem(
+                          value: st.id,
+                          child: Text(
+                            '${st.localizedName(isArabic: s.isArabic)}${st.publicId.isNotEmpty ? ' (${st.publicId})' : ''}',
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() {
+                        selectedStore = stores.firstWhere((e) => e.id == v);
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedCategory,
+                  decoration: InputDecoration(
+                    labelText: s.t('القسم', 'Category'),
+                  ),
+                  items: categories
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c.$1,
+                          child: Text(s.isArabic ? c.$2 : c.$3),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => selectedCategory = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: titleCtrl,
+                  decoration: InputDecoration(
+                    labelText: s.t('اسم المنتج *', 'Product Title *'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: brandCtrl,
+                  decoration: InputDecoration(
+                    labelText: s.t('العلامة التجارية', 'Brand'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: priceCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: s.t('السعر (د.ع) *', 'Price (IQD) *'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: origPriceCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: s.t('السعر قبل الخصم', 'Original Price'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: stockCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: s.t('الكمية بالمخزون', 'Stock Quantity'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: s.t('وصف المنتج', 'Description'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: picking || pickedImages.length >= 4
+                      ? null
+                      : () async {
+                          setState(() => picking = true);
+                          try {
+                            final picker = ImagePicker();
+                            final file = await picker.pickImage(
+                              source: ImageSource.gallery,
+                              maxWidth: 720,
+                              imageQuality: 68,
+                            );
+                            if (file != null) {
+                              final bytes = await file.readAsBytes();
+                              final dataUri =
+                                  'data:image/jpeg;base64,${base64Encode(bytes)}';
+                              setState(() => pickedImages.add(dataUri));
+                            }
+                          } finally {
+                            setState(() => picking = false);
+                          }
+                        },
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    s.t(
+                      'إضافة صورة من المعرض (${pickedImages.length}/4)',
+                      'Pick Photo from Gallery (${pickedImages.length}/4)',
+                    ),
+                  ),
+                ),
+                if (pickedImages.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (int idx = 0; idx < pickedImages.length; idx++)
+                        Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: KuProductImage(
+                                source: pickedImages[idx],
+                                width: 58,
+                                height: 58,
+                              ),
+                            ),
+                            Positioned(
+                              top: 0,
+                              right: 0,
+                              child: InkWell(
+                                onTap: () =>
+                                    setState(() => pickedImages.removeAt(idx)),
+                                child: Container(
+                                  decoration: const BoxDecoration(
+                                    color: Colors.black87,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  padding: const EdgeInsets.all(2),
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              child: Text(s.cancel),
+            ),
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final title = titleCtrl.text.trim();
+                      final price = int.tryParse(priceCtrl.text.trim()) ?? 0;
+                      if (title.isEmpty || price <= 0) return;
+                      setState(() => saving = true);
+                      await ref
+                          .read(adminWorkspaceProvider.notifier)
+                          .createProduct(
+                            store: selectedStore,
+                            titleAr: title,
+                            titleEn: title,
+                            description: descCtrl.text.trim().isEmpty
+                                ? 'منتج أصلي مضمون متوفر عبر كيو شوب مع توصيل سريع لكافة محافظات العراق.'
+                                : descCtrl.text.trim(),
+                            categoryId: selectedCategory,
+                            brand: brandCtrl.text.trim().isEmpty
+                                ? selectedStore.nameAr
+                                : brandCtrl.text.trim(),
+                            priceIqd: price,
+                            originalPriceIqd:
+                                int.tryParse(origPriceCtrl.text.trim()),
+                            stock: int.tryParse(stockCtrl.text.trim()) ?? 10,
+                            sku: '',
+                            imageUrls: pickedImages,
+                          );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(110, 42),
+                backgroundColor: KuColors.accent,
+              ),
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(s.t('نشر المنتج', 'Publish')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,8 +300,15 @@ class AdminApprovalsScreen extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         bottomNavigationBar: const AdminShellNav(currentIndex: 1),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () => _openAddProductDialog(context, ref, s),
+          backgroundColor: KuColors.accent,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add_box_outlined),
+          label: Text(s.t('إضافة منتج', 'Add Product')),
+        ),
         appBar: AppBar(
-          title: Text(s.t('مركز الموافقات والمراجعة', 'Approvals & Moderation')),
+          title: Text(s.t('مركز الموافقات والمنتجات', 'Approvals & Products')),
           bottom: TabBar(
             indicatorColor: KuColors.accent,
             labelColor: KuColors.charcoal,
@@ -49,7 +335,7 @@ class AdminApprovalsScreen extends ConsumerWidget {
                     ),
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 86),
                     itemCount: ws.stores.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
@@ -126,18 +412,18 @@ class AdminApprovalsScreen extends ConsumerWidget {
                     },
                   ),
 
-            // Tab 2: Products Moderation
+            // Tab 2: Products Moderation & Publishing
             ws.products.isEmpty
                 ? KuEmptyState(
                     icon: Icons.inventory_2_outlined,
-                    title: s.t('لا توجد منتجات للمراجعة', 'No products to moderate'),
+                    title: s.t('لا توجد منتجات للمراجعة', 'No products yet'),
                     subtitle: s.t(
-                      'المنتجات التي يرسلها التجار للنشر ستظهر هنا للاعتماد أو الرفض.',
-                      'Merchant submitted products will appear here for approval.',
+                      'اضغط على زر «إضافة منتج» بالأسفل لإضافة ونشر منتج مباشرة، أو راجع منتجات التجار هنا.',
+                      'Tap "Add Product" below to publish directly, or moderate merchant products here.',
                     ),
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 86),
                     itemCount: ws.products.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
@@ -180,11 +466,17 @@ class AdminApprovalsScreen extends ConsumerWidget {
                                                 ),
                                               ),
                                             ),
-                                            KuStatusChip.warning(
-                                              s.isArabic
-                                                  ? p.status.labelAr
-                                                  : p.status.labelEn,
-                                            ),
+                                            p.status == ProductStatus.published
+                                                ? KuStatusChip.success(
+                                                    s.isArabic
+                                                        ? p.status.labelAr
+                                                        : p.status.labelEn,
+                                                  )
+                                                : KuStatusChip.warning(
+                                                    s.isArabic
+                                                        ? p.status.labelAr
+                                                        : p.status.labelEn,
+                                                  ),
                                           ],
                                         ),
                                         const SizedBox(height: 4),

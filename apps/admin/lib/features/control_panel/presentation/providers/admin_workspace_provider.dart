@@ -199,6 +199,48 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
     await loadPlatformData();
   }
 
+  Future<void> createProduct({
+    required StoreModel store,
+    required String titleAr,
+    required String titleEn,
+    required String description,
+    required String categoryId,
+    required String brand,
+    required int priceIqd,
+    int? originalPriceIqd,
+    required int stock,
+    required String sku,
+    List<String> imageUrls = const [],
+  }) async {
+    if (!KuFirebaseClient.isInitialized) return;
+    final db = KuFirebaseClient.firestore;
+    final doc = db.collection('products').doc();
+    final product = ProductModel(
+      id: doc.id,
+      storeId: store.id,
+      merchantId: store.merchantId,
+      storeName: store.nameAr,
+      titleAr: titleAr.trim(),
+      titleEn: titleEn.trim().isEmpty ? titleAr.trim() : titleEn.trim(),
+      description: description.trim(),
+      categoryId: categoryId,
+      subCategory: categoryId,
+      brand: brand.trim(),
+      priceIqd: priceIqd,
+      originalPriceIqd: originalPriceIqd,
+      stock: stock,
+      sku: sku.trim().isEmpty ? 'KU-${doc.id.substring(0, 6).toUpperCase()}' : sku.trim(),
+      imageUrls: imageUrls,
+      status: ProductStatus.published,
+    );
+    await doc.set({
+      ...product.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    await loadPlatformData();
+  }
+
   Future<void> updatePayoutStatus(String payoutId, String status) async {
     if (!KuFirebaseClient.isInitialized) return;
     await KuFirebaseClient.firestore

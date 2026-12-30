@@ -371,7 +371,7 @@ class CustomerProfileScreen extends ConsumerWidget {
               _ProfileTile(
                 icon: Icons.info_outline_rounded,
                 title: s.t('عن KU SHOP', 'About KU SHOP'),
-                trailingText: 'v1.2.0',
+                trailingText: 'v1.3.0',
                 onTap: () => _showInfoSheet(
                   context,
                   'KU SHOP',

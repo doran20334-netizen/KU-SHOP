@@ -21,6 +21,17 @@ class AddressModel {
 
   String get formatted => '$governorate، $district، $nearestLandmark';
 
+  AddressModel copyWith({bool? isDefault}) => AddressModel(
+        id: id,
+        userId: userId,
+        label: label,
+        governorate: governorate,
+        district: district,
+        nearestLandmark: nearestLandmark,
+        phone: phone,
+        isDefault: isDefault ?? this.isDefault,
+      );
+
   factory AddressModel.fromMap(String id, Map<String, dynamic> map) {
     return AddressModel(
       id: id,
@@ -120,12 +131,99 @@ class CouponModel {
       code: code,
       titleAr: (map['titleAr'] as String?) ?? '',
       titleEn: (map['titleEn'] as String?) ?? '',
-      flatDiscountIqd: map['flatDiscountIqd'] as int?,
-      percentDiscount: map['percentDiscount'] as int?,
-      minOrderIqd: (map['minOrderIqd'] as int?) ?? 0,
+      flatDiscountIqd: (map['flatDiscountIqd'] as num?)?.toInt(),
+      percentDiscount: (map['percentDiscount'] as num?)?.toInt(),
+      minOrderIqd: ((map['minOrderIqd'] as num?) ?? 0).toInt(),
       isActive: (map['isActive'] as bool?) ?? true,
     );
   }
+
+  Map<String, dynamic> toMap() => {
+        'titleAr': titleAr,
+        'titleEn': titleEn,
+        if (flatDiscountIqd != null) 'flatDiscountIqd': flatDiscountIqd,
+        if (percentDiscount != null) 'percentDiscount': percentDiscount,
+        'minOrderIqd': minOrderIqd,
+        'isActive': isActive,
+      };
+}
+
+class ReviewModel {
+  final String id;
+  final String userId;
+  final String productId;
+  final String authorName;
+  final double rating;
+  final String comment;
+  final DateTime createdAt;
+
+  const ReviewModel({
+    required this.id,
+    required this.userId,
+    required this.productId,
+    required this.authorName,
+    required this.rating,
+    required this.comment,
+    required this.createdAt,
+  });
+
+  factory ReviewModel.fromMap(String id, Map<String, dynamic> map) {
+    DateTime parsedDate = DateTime.now();
+    final rawDate = map['createdAt'];
+    if (rawDate is String) {
+      parsedDate = DateTime.tryParse(rawDate) ?? DateTime.now();
+    }
+    return ReviewModel(
+      id: id,
+      userId: (map['userId'] as String?) ?? '',
+      productId: (map['productId'] as String?) ?? '',
+      authorName: (map['authorName'] as String?) ?? 'عميل كيو شوب',
+      rating: ((map['rating'] as num?) ?? 5).toDouble(),
+      comment: (map['comment'] as String?) ?? '',
+      createdAt: parsedDate,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'userId': userId,
+        'productId': productId,
+        'authorName': authorName,
+        'rating': rating,
+        'comment': comment,
+      };
+}
+
+class SupportTicketModel {
+  final String id;
+  final String userId;
+  final String subject;
+  final String message;
+  final String status; // 'open' | 'resolved' | 'closed'
+
+  const SupportTicketModel({
+    required this.id,
+    required this.userId,
+    required this.subject,
+    required this.message,
+    this.status = 'open',
+  });
+
+  factory SupportTicketModel.fromMap(String id, Map<String, dynamic> map) {
+    return SupportTicketModel(
+      id: id,
+      userId: (map['userId'] as String?) ?? '',
+      subject: (map['subject'] as String?) ?? '',
+      message: (map['message'] as String?) ?? '',
+      status: (map['status'] as String?) ?? 'open',
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'userId': userId,
+        'subject': subject,
+        'message': message,
+        'status': status,
+      };
 }
 
 class PayoutRequestModel {
@@ -154,7 +252,7 @@ class PayoutRequestModel {
       id: id,
       merchantId: (map['merchantId'] as String?) ?? '',
       storeName: (map['storeName'] as String?) ?? '',
-      amountIqd: (map['amountIqd'] as int?) ?? 0,
+      amountIqd: ((map['amountIqd'] as num?) ?? 0).toInt(),
       payoutMethod: (map['payoutMethod'] as String?) ?? 'Zain Cash',
       accountRef: (map['accountRef'] as String?) ?? '',
       status: (map['status'] as String?) ?? 'pending',

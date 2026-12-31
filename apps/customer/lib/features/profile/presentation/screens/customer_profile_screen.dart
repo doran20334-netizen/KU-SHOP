@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ku_core/ku_core.dart';
 import 'package:ku_design_system/ku_design_system.dart';
 import 'package:ku_localization/ku_localization.dart';
 import 'package:ku_shared_models/ku_shared_models.dart';
@@ -10,7 +11,7 @@ import 'package:ku_shared_widgets/ku_shared_widgets.dart';
 import '../../../storefront/presentation/providers/customer_store_provider.dart';
 import '../../../storefront/presentation/widgets/customer_shell_nav.dart';
 
-/// Luxury Customer Profile Hub (v1.4.0).
+/// Luxury Customer Profile Hub (v1.5.0).
 class CustomerProfileScreen extends ConsumerWidget {
   const CustomerProfileScreen({super.key});
 
@@ -18,37 +19,269 @@ class CustomerProfileScreen extends ConsumerWidget {
       BuildContext context, WidgetRef ref, KuUser user, KuStrings s) {
     final nameCtrl = TextEditingController(text: user.fullName);
     final phoneCtrl = TextEditingController(text: user.phone);
+    KuGovernorate gov = kKuIraqGovernorates.firstWhere(
+      (g) => g.id == user.defaultGovernorate,
+      orElse: () => kKuIraqGovernorates.first,
+    );
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              const Icon(Icons.edit_rounded, color: KuColors.accent, size: 22),
+              const SizedBox(width: 8),
+              Text(s.t('تعديل الملف الشخصي', 'Edit Profile')),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: s.fullName,
+                    prefixIcon: const Icon(Icons.person_outline_rounded),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: s.phone,
+                      prefixIcon: const Icon(Icons.phone_outlined),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<KuGovernorate>(
+                  initialValue: gov,
+                  decoration: InputDecoration(
+                    labelText: s.t('المحافظة', 'Governorate'),
+                    prefixIcon: const Icon(Icons.location_on_outlined),
+                  ),
+                  items: kKuIraqGovernorates
+                      .map(
+                        (g) => DropdownMenuItem(
+                          value: g,
+                          child: Text(g.label(isArabic: s.isArabic)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => gov = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(s.cancel),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final normalizedPhone =
+                    KuValidators.normalizeIraqPhone(phoneCtrl.text);
+                await ref.read(kuSessionProvider.notifier).updateProfile(
+                      fullName: nameCtrl.text.trim(),
+                      phone: normalizedPhone,
+                      defaultGovernorate: gov.id,
+                    );
+                ref.read(customerStoreProvider.notifier).setGovernorate(gov);
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: KuColors.accent,
+                minimumSize: const Size(96, 42),
+              ),
+              child: Text(s.save),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openAddressesSheet(BuildContext context, WidgetRef ref, KuStrings s) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final store = sheetRef.watch(customerStoreProvider);
+          final user = sheetRef.watch(kuSessionProvider).user;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${s.t('العناوين المحفوظة', 'Saved Addresses')} (${store.addresses.length})',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _showQuickAddAddressDialog(
+                          ctx, sheetRef, s, user?.phone ?? ''),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(s.t('إضافة عنوان', 'Add New')),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (store.addresses.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      s.t('لا توجد عناوين محفوظة بعد. أضف عنوانك الأول للتوصيل السريع.',
+                          'No saved addresses yet. Add your first delivery address.'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: KuColors.textSecondary),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 320),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: store.addresses.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final addr = store.addresses[i];
+                        final selected = addr.id == store.selectedAddress?.id;
+                        return Card(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color:
+                                  selected ? KuColors.accent : KuColors.border,
+                            ),
+                          ),
+                          child: ListTile(
+                            onTap: () => sheetRef
+                                .read(customerStoreProvider.notifier)
+                                .selectAddress(addr.id),
+                            leading: Icon(
+                              Icons.location_on_rounded,
+                              color: selected
+                                  ? KuColors.accent
+                                  : KuColors.textMuted,
+                            ),
+                            title: Text(addr.label,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800)),
+                            subtitle: Text(
+                              '${addr.formatted}${addr.phone.isNotEmpty ? '\n${addr.phone}' : ''}',
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline_rounded,
+                                  color: KuColors.danger, size: 20),
+                              onPressed: () => sheetRef
+                                  .read(customerStoreProvider.notifier)
+                                  .deleteAddress(addr.id),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showQuickAddAddressDialog(
+    BuildContext context,
+    WidgetRef ref,
+    KuStrings s,
+    String initialPhone,
+  ) {
+    final labelCtrl = TextEditingController(text: s.t('المنزل', 'Home'));
+    final districtCtrl = TextEditingController();
+    final landmarkCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController(text: initialPhone);
+    KuGovernorate gov = ref.read(customerStoreProvider).selectedGovernorate;
+
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            const Icon(Icons.edit_rounded, color: KuColors.accent, size: 22),
-            const SizedBox(width: 8),
-            Text(s.t('تعديل الملف الشخصي', 'Edit Profile')),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: InputDecoration(
-                labelText: s.fullName,
-                prefixIcon: const Icon(Icons.person_outline_rounded),
+        title: Text(s.t('إضافة عنوان جديد', 'Add New Address')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: labelCtrl,
+                decoration: InputDecoration(
+                    labelText: s.t('التسمية (المنزل / العمل)', 'Label')),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
-                labelText: s.phone,
-                prefixIcon: const Icon(Icons.phone_outlined),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<KuGovernorate>(
+                initialValue: gov,
+                decoration:
+                    InputDecoration(labelText: s.t('المحافظة', 'Governorate')),
+                items: kKuIraqGovernorates
+                    .map((g) => DropdownMenuItem(
+                          value: g,
+                          child: Text(g.label(isArabic: s.isArabic)),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) gov = v;
+                },
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: districtCtrl,
+                decoration: InputDecoration(
+                    labelText: s.t('المنطقة / الحي *', 'District *')),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: landmarkCtrl,
+                decoration: InputDecoration(
+                    labelText: s.t('أقرب نقطة دالة *', 'Nearest Landmark *')),
+              ),
+              const SizedBox(height: 10),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration:
+                      const InputDecoration(labelText: '077X XXX XXXX'),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -56,21 +289,290 @@ class CustomerProfileScreen extends ConsumerWidget {
             child: Text(s.cancel),
           ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: KuColors.accent,
+              minimumSize: const Size(96, 40),
+            ),
             onPressed: () async {
-              await ref.read(kuSessionProvider.notifier).updateProfile(
-                    fullName: nameCtrl.text.trim(),
+              if (districtCtrl.text.trim().isEmpty ||
+                  landmarkCtrl.text.trim().isEmpty) {
+                return;
+              }
+              await ref.read(customerStoreProvider.notifier).addAddress(
+                    label: labelCtrl.text.trim().isEmpty
+                        ? s.t('المنزل', 'Home')
+                        : labelCtrl.text.trim(),
+                    governorate: gov.label(isArabic: s.isArabic),
+                    district: districtCtrl.text.trim(),
+                    nearestLandmark: landmarkCtrl.text.trim(),
                     phone: phoneCtrl.text.trim(),
-                    defaultGovernorate: user.defaultGovernorate,
                   );
               if (ctx.mounted) Navigator.of(ctx).pop();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: KuColors.accent,
-              minimumSize: const Size(96, 42),
-            ),
             child: Text(s.save),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openRecentlyViewedSheet(BuildContext context, WidgetRef ref, KuStrings s) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Consumer(
+        builder: (ctx, sheetRef, _) {
+          final viewed = sheetRef.watch(customerStoreProvider).recentlyViewed;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '${s.t('شوهدت مؤخراً', 'Recently Viewed')} (${viewed.length})',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    if (viewed.isNotEmpty)
+                      TextButton(
+                        onPressed: () => sheetRef
+                            .read(customerStoreProvider.notifier)
+                            .clearRecentlyViewed(),
+                        child: Text(
+                          s.t('مسح السجل', 'Clear'),
+                          style: const TextStyle(color: KuColors.danger),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (viewed.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      s.t('لم تقم بعرض أي منتجات مؤخراً بعد.',
+                          'You have not viewed any products recently.'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: KuColors.textSecondary),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 320),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: viewed.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        final p = viewed[i];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: KuProductImage(
+                              source: p.imageUrls.isNotEmpty
+                                  ? p.imageUrls.first
+                                  : null,
+                              width: 48,
+                              height: 48,
+                            ),
+                          ),
+                          title: Text(
+                            p.localizedTitle(isArabic: s.isArabic),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          subtitle: Text(
+                            KuCurrency.format(p.priceIqd, isArabic: s.isArabic),
+                            style: const TextStyle(
+                              color: KuColors.accent,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_left_rounded),
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            context.push('/product/${p.id}');
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openSupportCenterSheet(BuildContext context, WidgetRef ref, KuStrings s) {
+    final subjectCtrl = TextEditingController();
+    final msgCtrl = TextEditingController();
+    bool sending = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Consumer(
+          builder: (ctx, sheetRef, _) {
+            final session = sheetRef.watch(kuSessionProvider);
+            final tickets = sheetRef.watch(customerStoreProvider).supportTickets;
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                4,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      s.t('مركز المساعدة والدعم الفني', 'Help & Support Center'),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      s.t(
+                        'فريق دعم كيو شوب متواجد يومياً لمتابعة طلباتك واستفساراتك في كافة محافظات العراق.',
+                        'Our support team assists daily with orders & inquiries across Iraq.',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: KuColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (!session.isAuthenticated)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: KuColors.accent,
+                        ),
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          context.push('/login');
+                        },
+                        icon: const Icon(Icons.login_rounded),
+                        label: Text(s.t('سجل دخولك لإرسال تذكرة دعم',
+                            'Sign in to submit a support ticket')),
+                      )
+                    else ...[
+                      TextField(
+                        controller: subjectCtrl,
+                        decoration: InputDecoration(
+                          labelText:
+                              s.t('عنوان الاستفسار أو رقم الطلب', 'Subject'),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: msgCtrl,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          labelText:
+                              s.t('تفاصيل الرسالة...', 'Describe your issue...'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: KuColors.accent,
+                        ),
+                        onPressed: sending
+                            ? null
+                            : () async {
+                                if (subjectCtrl.text.trim().isEmpty ||
+                                    msgCtrl.text.trim().isEmpty) {
+                                  return;
+                                }
+                                setModalState(() => sending = true);
+                                final ok = await sheetRef
+                                    .read(customerStoreProvider.notifier)
+                                    .submitSupportTicket(
+                                      subject: subjectCtrl.text,
+                                      message: msgCtrl.text,
+                                    );
+                                if (!ctx.mounted) return;
+                                setModalState(() {
+                                  sending = false;
+                                  if (ok) {
+                                    subjectCtrl.clear();
+                                    msgCtrl.clear();
+                                  }
+                                });
+                                if (ok && context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      behavior: SnackBarBehavior.floating,
+                                      content: Text(
+                                        s.t('تم إرسال تذكرة الدعم للإدارة بنجاح',
+                                            'Support ticket submitted'),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.send_rounded, size: 18),
+                        label: Text(
+                            s.t('إرسال لفريق الدعم', 'Submit Support Ticket')),
+                      ),
+                      if (tickets.isNotEmpty) ...[
+                        const Divider(height: 22),
+                        Text(
+                          s.t('تذاكرك السابقة', 'Your Tickets'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ...tickets.take(4).map(
+                              (t) => ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                title: Text(t.subject,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800)),
+                                subtitle: Text(t.message,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
+                                trailing: t.status == 'open'
+                                    ? KuStatusChip.warning(
+                                        s.t('مفتوحة', 'Open'))
+                                    : KuStatusChip.success(
+                                        s.t('تم الحل', 'Resolved')),
+                              ),
+                            ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -111,26 +613,16 @@ class CustomerProfileScreen extends ConsumerWidget {
   void _showInfoSheet(BuildContext context, String title, String body) {
     showModalBottomSheet<void>(
       context: context,
+      showDragHandle: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: KuColors.border,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
             Text(title,
                 style:
                     const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
@@ -209,7 +701,6 @@ class CustomerProfileScreen extends ConsumerWidget {
             ),
             child: Stack(
               children: [
-                // Subtle decorative accent glow
                 Positioned(
                   top: -36,
                   left: -26,
@@ -240,7 +731,6 @@ class CustomerProfileScreen extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
-                          // Double-ringed Luxury Avatar
                           Container(
                             padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
@@ -347,10 +837,11 @@ class CustomerProfileScreen extends ConsumerWidget {
                             ),
                         ],
                       ),
-                      // Bottom metadata pills (ID + Governorate + Phone)
                       if (user != null) ...[
                         const SizedBox(height: 14),
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
                           children: [
                             if (user.publicId.isNotEmpty)
                               InkWell(
@@ -405,7 +896,6 @@ class CustomerProfileScreen extends ConsumerWidget {
                                   ),
                                 ),
                               ),
-                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 5),
@@ -431,6 +921,24 @@ class CustomerProfileScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
+                            if (user.phone.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  user.phone,
+                                  textDirection: TextDirection.ltr,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -443,7 +951,7 @@ class CustomerProfileScreen extends ConsumerWidget {
 
           const SizedBox(height: 16),
 
-          // 2. Order Status Metrics Strip (with icons & soft shadow)
+          // 2. Order Status Metrics Strip
           Row(
             children: [
               Expanded(
@@ -480,7 +988,7 @@ class CustomerProfileScreen extends ConsumerWidget {
 
           const SizedBox(height: 16),
 
-          // 3. Quick Shortcuts Grid (Wishlist / Cart / Orders / Addresses)
+          // 3. Quick Shortcuts Grid (Wishlist / Cart / Addresses / Recently Viewed)
           Padding(
             padding: const EdgeInsets.only(bottom: 8, right: 6, left: 6),
             child: Text(
@@ -520,7 +1028,7 @@ class CustomerProfileScreen extends ConsumerWidget {
                   color: const Color(0xFF0EA5E9),
                   label: s.t('العناوين', 'Addresses'),
                   badgeCount: store.addresses.length,
-                  onTap: () => context.push('/checkout'),
+                  onTap: () => _openAddressesSheet(context, ref, s),
                 ),
               ),
               const SizedBox(width: 10),
@@ -530,7 +1038,7 @@ class CustomerProfileScreen extends ConsumerWidget {
                   color: const Color(0xFF8B5CF6),
                   label: s.t('شوهدت', 'Viewed'),
                   badgeCount: store.recentlyViewed.length,
-                  onTap: () => context.go('/discover'),
+                  onTap: () => _openRecentlyViewedSheet(context, ref, s),
                 ),
               ),
             ],
@@ -538,22 +1046,23 @@ class CustomerProfileScreen extends ConsumerWidget {
 
           const SizedBox(height: 18),
 
-          // 4. Preferences Section (Language, Theme & Instant App Update)
+          // 4. Preferences Section
           _SectionCard(
             title: s.t('التفضيلات والإعدادات', 'Preferences'),
             children: [
               ListTile(
-                leading: _TintedIconBadge(
+                leading: const _TintedIconBadge(
                   icon: Icons.dark_mode_outlined,
-                  color: const Color(0xFF6366F1),
+                  color: Color(0xFF6366F1),
                 ),
                 title: Text(s.t('الوضع الليلي', 'Dark Mode'),
                     style: const TextStyle(fontWeight: FontWeight.w800)),
                 trailing: Switch(
                   activeTrackColor: KuColors.accent,
                   value: store.themeMode == ThemeMode.dark,
-                  onChanged: (_) =>
-                      ref.read(customerStoreProvider.notifier).toggleThemeMode(),
+                  onChanged: (_) => ref
+                      .read(customerStoreProvider.notifier)
+                      .toggleThemeMode(),
                 ),
               ),
               const Divider(height: 1, indent: 64),
@@ -587,15 +1096,12 @@ class CustomerProfileScreen extends ConsumerWidget {
               _ProfileTile(
                 icon: Icons.support_agent_rounded,
                 iconColor: KuColors.success,
-                title: s.t('مركز المساعدة والدعم الفني', 'Help Center & Support'),
-                onTap: () => _showInfoSheet(
-                  context,
-                  s.t('مركز المساعدة — كيو شوب', 'KU SHOP Help Center'),
-                  s.t(
-                    'فريق الدعم الفني متواجد يومياً لمساعدتك في متابعة الطلبات والمرتجعات في جميع محافظات العراق.',
-                    'Our support team is available daily to assist with orders and returns across Iraq.',
-                  ),
-                ),
+                title:
+                    s.t('مركز المساعدة والدعم الفني', 'Help Center & Support'),
+                trailingText: store.supportTickets.isNotEmpty
+                    ? '${store.supportTickets.length}'
+                    : null,
+                onTap: () => _openSupportCenterSheet(context, ref, s),
               ),
               const Divider(height: 1, indent: 64),
               _ProfileTile(
@@ -616,10 +1122,10 @@ class CustomerProfileScreen extends ConsumerWidget {
                 icon: Icons.info_outline_rounded,
                 iconColor: KuColors.accent,
                 title: s.t('عن KU SHOP', 'About KU SHOP'),
-                trailingText: 'v1.4.0',
+                trailingText: 'v1.5.0',
                 onTap: () => _showInfoSheet(
                   context,
-                  'KU SHOP v1.4.0',
+                  'KU SHOP v1.5.0',
                   s.t(
                     'منصة تسوق إلكتروني عراقية متعددة البائعين تربط المتاجر الموثوقة بالمشترين في كافة محافظات العراق.',
                     'A commercial Iraqi multi-vendor marketplace connecting verified stores with customers nationwide.',

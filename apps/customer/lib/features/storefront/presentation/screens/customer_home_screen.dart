@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ku_core/ku_core.dart';
 import 'package:ku_design_system/ku_design_system.dart';
 import 'package:ku_localization/ku_localization.dart';
 import 'package:ku_shared_models/ku_shared_models.dart';
+import 'package:ku_shared_services/ku_shared_services.dart';
 import 'package:ku_shared_widgets/ku_shared_widgets.dart';
 import '../providers/customer_store_provider.dart';
 import '../widgets/customer_shell_nav.dart';
@@ -45,6 +47,19 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     super.dispose();
   }
 
+  void _openDiscovery({
+    String? categoryId,
+    String? storeId,
+    bool onlyDeals = false,
+  }) {
+    ref.read(customerStoreProvider.notifier).setDiscoveryFilter(
+          categoryId: categoryId,
+          storeId: storeId,
+          onlyDeals: onlyDeals,
+        );
+    context.go('/discover');
+  }
+
   void _pickGovernorate(BuildContext context, bool isArabic) {
     showModalBottomSheet<void>(
       context: context,
@@ -55,19 +70,24 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       builder: (ctx) => ListView.separated(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
         itemCount: kKuIraqGovernorates.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
+        separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (ctx, i) {
           final g = kKuIraqGovernorates[i];
+          final selected =
+              ref.read(customerStoreProvider).selectedGovernorate.id == g.id;
           return ListTile(
             leading: Container(
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: KuColors.accentSoft,
+                color: selected ? KuColors.accent : KuColors.accentSoft,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.location_on_rounded,
-                  color: KuColors.accent, size: 19),
+              child: Icon(
+                Icons.location_on_rounded,
+                color: selected ? Colors.white : KuColors.accent,
+                size: 19,
+              ),
             ),
             title: Text(g.label(isArabic: isArabic),
                 style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -112,6 +132,8 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
   Widget build(BuildContext context) {
     final s = KuStrings.of(context);
     final store = ref.watch(customerStoreProvider);
+    final session = ref.watch(kuSessionProvider);
+    final user = session.user;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.of(context).size.width;
     final gridCols = width >= 960 ? 4 : (width >= 640 ? 3 : 2);
@@ -122,11 +144,15 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             .where((p) => p.categoryId == _activeCategoryId)
             .toList();
 
-    final dealsProducts = store.products
-        .where((p) => p.discountPercent > 0)
-        .toList();
+    final dealsProducts =
+        store.products.where((p) => p.discountPercent > 0).toList();
+
+    final firstName = (user?.fullName.trim().isNotEmpty ?? false)
+        ? user!.fullName.trim().split(' ').first
+        : null;
 
     return Scaffold(
+      backgroundColor: isDark ? KuColors.darkBg : const Color(0xFFF8F8FB),
       bottomNavigationBar: const CustomerShellNav(currentIndex: 0),
       body: RefreshIndicator(
         color: KuColors.accent,
@@ -142,7 +168,6 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               titleSpacing: 16,
               title: const KuBrandMark(height: 30),
               actions: [
-                // Governorate Pill Selector
                 InkWell(
                   borderRadius: BorderRadius.circular(20),
                   onTap: () => _pickGovernorate(context, s.isArabic),
@@ -216,13 +241,126 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               ],
             ),
 
+            // 1.5 Personalized Welcome Greeting & Promo Code Strip
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            firstName != null
+                                ? s.t('أهلاً بك، $firstName ✨',
+                                    'Welcome, $firstName ✨')
+                                : s.t('أهلاً بك في كيو شوب العراق ✨',
+                                    'Welcome to KU SHOP Iraq ✨'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            s.t('اكتشف أفضل العروض والمنتجات الأصلية اليوم',
+                                'Discover authentic brands & daily IQD deals'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: KuColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (user == null)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => context.push('/login'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 11, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: KuColors.charcoal,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.person_outline_rounded,
+                                  size: 15, color: Colors.white),
+                              const SizedBox(width: 4),
+                              Text(
+                                s.login,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          Clipboard.setData(const ClipboardData(text: 'KU10'));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              behavior: SnackBarBehavior.floating,
+                              content: Text(
+                                s.t('تم نسخ كود الخصم الترحيبي: KU10 (خصم 10%)',
+                                    'Copied promo code: KU10 (10% OFF)'),
+                              ),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: KuColors.accentSoft,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: KuColors.accentBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.local_offer_rounded,
+                                  size: 13, color: KuColors.accent),
+                              const SizedBox(width: 4),
+                              Text(
+                                s.t('كود KU10', 'Code KU10'),
+                                style: const TextStyle(
+                                  color: KuColors.accent,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+
             // 2. Elevated Luxury Search Pill
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
-                  onTap: () => context.go('/discover'),
+                  onTap: () => _openDiscovery(),
                   child: Container(
                     height: 52,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -244,8 +382,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.search_rounded,
-                            color: KuColors.charcoal, size: 22),
+                        Icon(Icons.search_rounded,
+                            color: isDark ? Colors.white70 : KuColors.charcoal,
+                            size: 22),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -303,7 +442,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           bgColor: KuColors.charcoal,
                           accentColor: KuColors.accent,
                           icon: Icons.local_mall_rounded,
-                          onTap: () => context.go('/discover'),
+                          onTap: () => _openDiscovery(),
                         ),
                         _EditorialBanner(
                           badge: s.t('عروض اليوم الحصرية', 'TODAY’S DEALS'),
@@ -319,7 +458,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           bgColor: const Color(0xFF9A3412),
                           accentColor: const Color(0xFFFB923C),
                           icon: Icons.local_offer_rounded,
-                          onTap: () => context.go('/discover'),
+                          onTap: () => _openDiscovery(onlyDeals: true),
                         ),
                         _EditorialBanner(
                           badge: s.t('ضمان كيو شوب', 'KU SHOP GUARANTEE'),
@@ -335,13 +474,12 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           bgColor: const Color(0xFF0F172A),
                           accentColor: const Color(0xFF38BDF8),
                           icon: Icons.verified_user_rounded,
-                          onTap: () => context.go('/discover'),
+                          onTap: () => _openDiscovery(),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // Animated Indicator Dots
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(
@@ -405,7 +543,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     _SectionHeader(
                       title: s.categories,
                       actionLabel: s.viewAll,
-                      onAction: () => context.go('/discover'),
+                      onAction: () => _openDiscovery(
+                        categoryId: _activeCategoryId,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
@@ -414,10 +554,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         scrollDirection: Axis.horizontal,
                         itemCount: store.categories.length + 1,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
                         itemBuilder: (context, index) {
                           final isAll = index == 0;
-                          final cat = isAll ? null : store.categories[index - 1];
+                          final cat =
+                              isAll ? null : store.categories[index - 1];
                           final selected = isAll
                               ? _activeCategoryId == null
                               : _activeCategoryId == cat!.id;
@@ -438,7 +579,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                           ? KuColors.accent
                                           : (isDark
                                               ? KuColors.darkSurface
-                                              : KuColors.surfaceSecondary),
+                                              : KuColors.white),
                                       borderRadius: BorderRadius.circular(18),
                                       border: Border.all(
                                         color: selected
@@ -503,6 +644,119 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                 ),
               ),
 
+            // 5.5 Verified Iraqi Stores Rail
+            if (!store.isLoading &&
+                _activeCategoryId == null &&
+                store.stores.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SectionHeader(
+                      title: s.t('المتاجر العراقية المعتمدة', 'Verified Stores'),
+                      actionLabel: s.viewAll,
+                      onAction: () => _openDiscovery(),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 82,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        scrollDirection: Axis.horizontal,
+                        itemCount: store.stores.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                        itemBuilder: (_, i) {
+                          final st = store.stores[i];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => _openDiscovery(storeId: st.id),
+                            child: Container(
+                              width: 215,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? KuColors.darkSurface
+                                    : KuColors.white,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: isDark
+                                      ? KuColors.darkBorder
+                                      : KuColors.border,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 46,
+                                    height: 46,
+                                    decoration: BoxDecoration(
+                                      color: KuColors.charcoal,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: const Icon(
+                                      Icons.storefront_rounded,
+                                      color: KuColors.accent,
+                                      size: 22,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                st.localizedName(
+                                                    isArabic: s.isArabic),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w900,
+                                                  fontSize: 13.5,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Icon(Icons.verified_rounded,
+                                                size: 14,
+                                                color: Color(0xFF38BDF8)),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          st.governorate.isNotEmpty
+                                              ? st.governorate
+                                              : s.t('متجر معتمد', 'Verified'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: KuColors.textSecondary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(Icons.chevron_left_rounded,
+                                      size: 18, color: KuColors.textMuted),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+
             // 6. Horizontal "عروض وتخفيضات اليوم" Showcase Strip
             if (!store.isLoading &&
                 _activeCategoryId == null &&
@@ -514,16 +768,16 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     _SectionHeader(
                       title: s.t('🔥 عروض وتخفيضات اليوم', '🔥 Hot Deals Today'),
                       actionLabel: s.viewAll,
-                      onAction: () => context.go('/discover'),
+                      onAction: () => _openDiscovery(onlyDeals: true),
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
-                      height: 242,
+                      height: 248,
                       child: ListView.separated(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         scrollDirection: Axis.horizontal,
                         itemCount: dealsProducts.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
                         itemBuilder: (_, i) => SizedBox(
                           width: 168,
                           child: LuxuryProductCard(product: dealsProducts[i]),
@@ -547,7 +801,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     childAspectRatio: 0.66,
                   ),
                   delegate: SliverChildBuilderDelegate(
-                    (_, __) =>
+                    (_, _) =>
                         const KuSkeletonBox(width: double.infinity, height: 220),
                     childCount: 4,
                   ),
@@ -622,11 +876,13 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                       ?.label(isArabic: s.isArabic) ??
                                   s.t('المنتجات', 'Products'),
                           actionLabel: s.viewAll,
-                          onAction: () => context.go('/discover'),
+                          onAction: () => _openDiscovery(
+                            categoryId: _activeCategoryId,
+                          ),
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 22),
                         child: GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
@@ -640,6 +896,42 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                           ),
                           itemBuilder: (context, index) => LuxuryProductCard(
                               product: filteredProducts[index]),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            // 8. Recently Viewed Horizontal Strip
+            if (!store.isLoading && store.recentlyViewed.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SectionHeader(
+                        title: s.t('شوهدت مؤخراً', 'Recently Viewed'),
+                        actionLabel: s.t('مسح', 'Clear'),
+                        onAction: () => ref
+                            .read(customerStoreProvider.notifier)
+                            .clearRecentlyViewed(),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 244,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: store.recentlyViewed.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 12),
+                          itemBuilder: (_, i) => SizedBox(
+                            width: 164,
+                            child: LuxuryProductCard(
+                              product: store.recentlyViewed[i],
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -679,108 +971,134 @@ class _EditorialBanner extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: bgColor.withValues(alpha: 0.22),
+                color: bgColor.withValues(alpha: 0.24),
                 blurRadius: 18,
                 offset: const Offset(0, 8),
               ),
             ],
           ),
-          child: Row(
+          child: Stack(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accentColor,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        badge,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17.5,
-                        fontWeight: FontWeight.w900,
-                        height: 1.25,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.80),
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+              Positioned(
+                left: -18,
+                bottom: -22,
+                child: Container(
+                  width: 118,
+                  height: 118,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accentColor.withValues(alpha: 0.16),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          ctaLabel,
-                          style: TextStyle(
-                            color: accentColor == KuColors.accent
-                                ? const Color(0xFFFDBA74)
-                                : Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accentColor.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: accentColor.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: Text(
+                            badge,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.4,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_back_rounded,
-                          size: 14,
-                          color: accentColor == KuColors.accent
-                              ? const Color(0xFFFDBA74)
-                              : Colors.white,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w900,
+                                height: 1.25,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.8),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                ctaLabel,
+                                style: TextStyle(
+                                  color: bgColor,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(Icons.arrow_forward_rounded,
+                                  size: 13, color: bgColor),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
                   ),
-                ),
-                child: Icon(icon, color: accentColor, size: 34),
+                  const SizedBox(width: 12),
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: Icon(icon, color: Colors.white, size: 30),
+                  ),
+                ],
               ),
             ],
           ),
@@ -802,8 +1120,8 @@ class _TrustPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
       decoration: BoxDecoration(
-        color: isDark ? KuColors.darkSurface : KuColors.surfaceSecondary,
-        borderRadius: BorderRadius.circular(13),
+        color: isDark ? KuColors.darkSurface : KuColors.white,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isDark ? KuColors.darkBorder : KuColors.border,
         ),
@@ -811,7 +1129,7 @@ class _TrustPill extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 14, color: KuColors.accent),
+          Icon(icon, size: 15, color: KuColors.accent),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -832,13 +1150,13 @@ class _TrustPill extends StatelessWidget {
 
 class _SectionHeader extends StatelessWidget {
   final String title;
-  final String actionLabel;
-  final VoidCallback onAction;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   const _SectionHeader({
     required this.title,
-    required this.actionLabel,
-    required this.onAction,
+    this.actionLabel,
+    this.onAction,
   });
 
   @override
@@ -848,28 +1166,41 @@ class _SectionHeader extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16.5,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onAction,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                actionLabel,
-                style: const TextStyle(
-                  color: KuColors.accent,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
-                ),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
+          if (actionLabel != null && onAction != null)
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onAction,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      actionLabel!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: KuColors.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(Icons.chevron_left_rounded,
+                        size: 16, color: KuColors.accent),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

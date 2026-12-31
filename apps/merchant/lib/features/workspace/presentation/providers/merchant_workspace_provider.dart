@@ -74,7 +74,18 @@ class MerchantWorkspaceNotifier extends StateNotifier<MerchantWorkspaceState> {
   final Ref _ref;
 
   MerchantWorkspaceNotifier(this._orderRepo, this._ref)
-      : super(const MerchantWorkspaceState());
+      : super(const MerchantWorkspaceState()) {
+    _ref.listen<KuSessionState>(kuSessionProvider, (prev, next) {
+      if (next.user != null && next.user?.uid != prev?.user?.uid) {
+        loadMerchantData();
+      } else if (next.user == null && prev?.user != null) {
+        state = const MerchantWorkspaceState();
+      }
+    });
+    if (_ref.read(kuSessionProvider).user != null) {
+      loadMerchantData();
+    }
+  }
 
   Future<void> loadMerchantData() async {
     final user = _ref.read(kuSessionProvider).user;
@@ -88,24 +99,34 @@ class MerchantWorkspaceNotifier extends StateNotifier<MerchantWorkspaceState> {
           ? StoreModel.fromMap(storeDoc.id, storeDoc.data()!)
           : null;
 
-      final prodSnap = await db
-          .collection('products')
-          .where('merchantId', isEqualTo: user.uid)
-          .limit(50)
-          .get();
-      final products =
-          prodSnap.docs.map((d) => ProductModel.fromMap(d.id, d.data())).toList();
+      List<ProductModel> products = state.products;
+      try {
+        final prodSnap = await db
+            .collection('products')
+            .where('merchantId', isEqualTo: user.uid)
+            .limit(60)
+            .get();
+        products = prodSnap.docs
+            .map((d) => ProductModel.fromMap(d.id, d.data()))
+            .toList();
+      } catch (_) {}
 
-      final orders = await _orderRepo.fetchMerchantOrders(user.uid);
+      List<OrderModel> orders = state.orders;
+      try {
+        orders = await _orderRepo.fetchMerchantOrders(user.uid);
+      } catch (_) {}
 
-      final payoutSnap = await db
-          .collection('payout_requests')
-          .where('merchantId', isEqualTo: user.uid)
-          .limit(25)
-          .get();
-      final payouts = payoutSnap.docs
-          .map((d) => PayoutRequestModel.fromMap(d.id, d.data()))
-          .toList();
+      List<PayoutRequestModel> payouts = state.payouts;
+      try {
+        final payoutSnap = await db
+            .collection('payout_requests')
+            .where('merchantId', isEqualTo: user.uid)
+            .limit(25)
+            .get();
+        payouts = payoutSnap.docs
+            .map((d) => PayoutRequestModel.fromMap(d.id, d.data()))
+            .toList();
+      } catch (_) {}
 
       state = state.copyWith(
         isLoading: false,

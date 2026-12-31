@@ -6,6 +6,7 @@ import 'package:ku_core/ku_core.dart';
 import 'package:ku_design_system/ku_design_system.dart';
 import 'package:ku_localization/ku_localization.dart';
 import 'package:ku_shared_models/ku_shared_models.dart';
+import 'package:ku_shared_services/ku_shared_services.dart';
 import 'package:ku_shared_widgets/ku_shared_widgets.dart';
 import '../providers/customer_store_provider.dart';
 import '../widgets/luxury_product_card.dart';
@@ -27,9 +28,133 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
   int _qty = 1;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref
+            .read(customerStoreProvider.notifier)
+            .fetchProductReviews(widget.productId);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ProductDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.productId != widget.productId) {
+      _imageIndex = 0;
+      _selectedVariant = null;
+      _qty = 1;
+      ref
+          .read(customerStoreProvider.notifier)
+          .fetchProductReviews(widget.productId);
+    }
+  }
+
+  @override
   void dispose() {
     _galleryController.dispose();
     super.dispose();
+  }
+
+  void _openAddReviewSheet(KuStrings s) {
+    final session = ref.read(kuSessionProvider);
+    if (!session.isAuthenticated) {
+      context.push('/login');
+      return;
+    }
+    double rating = 5;
+    final commentCtrl = TextEditingController();
+    bool submitting = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            18,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                s.t('أضف تقييمك للمنتج', 'Write a Product Review'),
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(5, (i) {
+                  final star = i + 1;
+                  return IconButton(
+                    onPressed: () =>
+                        setModalState(() => rating = star.toDouble()),
+                    icon: Icon(
+                      star <= rating
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      size: 34,
+                      color: const Color(0xFFF59E0B),
+                    ),
+                  );
+                }),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: commentCtrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: s.t('شارك رأيك وتجربتك...', 'Share your thoughts...'),
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: KuColors.accent,
+                ),
+                onPressed: submitting
+                    ? null
+                    : () async {
+                        if (commentCtrl.text.trim().isEmpty) return;
+                        setModalState(() => submitting = true);
+                        final ok = await ref
+                            .read(customerStoreProvider.notifier)
+                            .submitProductReview(
+                              productId: widget.productId,
+                              rating: rating,
+                              comment: commentCtrl.text,
+                            );
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        if (ok && mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              behavior: SnackBarBehavior.floating,
+                              content: Text(
+                                s.t('شكراً لك! تم نشر تقييمك بنجاح ⭐',
+                                    'Thank you! Your review has been posted ⭐'),
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                child: Text(s.t('نشر التقييم', 'Submit Review')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _openZoomGallery(List<String> images) {
@@ -147,6 +272,16 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
               ),
             ),
             actions: [
+              Badge(
+                isLabelVisible: store.cartCount > 0,
+                backgroundColor: KuColors.accent,
+                label: Text('${store.cartCount}'),
+                child: _GlassCircleButton(
+                  icon: Icons.shopping_bag_outlined,
+                  onTap: () => context.go('/cart'),
+                ),
+              ),
+              const SizedBox(width: 8),
               _GlassCircleButton(
                 icon: Icons.share_outlined,
                 onTap: () {
@@ -828,72 +963,219 @@ class _ProductDetailsScreenState extends ConsumerState<ProductDetailsScreen> {
 
                     const SizedBox(height: 14),
 
-                    // Verified Store Spotlight Card
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: isDark
-                              ? [
-                                  const Color(0xFF1F1F26),
-                                  const Color(0xFF272730)
-                                ]
-                              : [KuColors.charcoal, const Color(0xFF2B2B33)],
+                    // Verified Store Spotlight Card (Tappable -> view store products)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        ref
+                            .read(customerStoreProvider.notifier)
+                            .setDiscoveryFilter(
+                              storeId: product.storeId.isNotEmpty
+                                  ? product.storeId
+                                  : product.merchantId,
+                            );
+                        context.go('/discover');
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: isDark
+                                ? [
+                                    const Color(0xFF1F1F26),
+                                    const Color(0xFF272730)
+                                  ]
+                                : [KuColors.charcoal, const Color(0xFF2B2B33)],
+                          ),
+                          borderRadius: BorderRadius.circular(20),
                         ),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: KuColors.accent.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: KuColors.accent.withValues(alpha: 0.6),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: KuColors.accent.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: KuColors.accent.withValues(alpha: 0.6),
+                                ),
+                              ),
+                              child: const Icon(Icons.storefront_rounded,
+                                  color: KuColors.accent, size: 24),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          product.storeName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 14.5,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Icon(Icons.verified_rounded,
+                                          size: 16, color: Color(0xFF38BDF8)),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    product.returnPolicy,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.78),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            child: const Icon(Icons.storefront_rounded,
-                                color: KuColors.accent, size: 24),
+                            const Icon(Icons.chevron_left_rounded,
+                                color: Colors.white70),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // Live Customer Reviews & Ratings Card
+                    Builder(
+                      builder: (_) {
+                        final reviews =
+                            store.reviewsByProduct[product.id] ?? const [];
+                        return Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: surfaceBg,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: subtleBorder),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        product.storeName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 14.5,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.reviews_outlined,
+                                      size: 18, color: KuColors.accent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${s.t('تقييمات المشترين', 'Customer Reviews')} (${reviews.length})',
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () => _openAddReviewSheet(s),
+                                    icon: const Icon(
+                                        Icons.rate_review_outlined,
+                                        size: 16,
+                                        color: KuColors.accent),
+                                    label: Text(
+                                      s.t('أضف تقييمك', 'Write Review'),
+                                      style: const TextStyle(
+                                        color: KuColors.accent,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (reviews.isEmpty)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8),
+                                  child: Text(
+                                    s.t(
+                                      'كن أول من يشارك تجربته وتقييمه لهذا المنتج.',
+                                      'Be the first to review this product.',
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: KuColors.textSecondary,
+                                    ),
+                                  ),
+                                )
+                              else
+                                ...reviews.take(5).map(
+                                      (rev) => Padding(
+                                        padding:
+                                            const EdgeInsets.only(top: 10),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? const Color(0xFF121216)
+                                                : KuColors.surfaceSecondary,
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      rev.authorName,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 12.5,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: List.generate(
+                                                      5,
+                                                      (idx) => Icon(
+                                                        idx < rev.rating.round()
+                                                            ? Icons.star_rounded
+                                                            : Icons
+                                                                .star_border_rounded,
+                                                        size: 14,
+                                                        color: const Color(
+                                                            0xFFF59E0B),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                rev.comment,
+                                                style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  height: 1.5,
+                                                  color: KuColors.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
-                                    const Icon(Icons.verified_rounded,
-                                        size: 16, color: Color(0xFF38BDF8)),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  product.returnPolicy,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.white.withValues(alpha: 0.78),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            ],
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
 
                     // Related Products Horizontal Strip

@@ -44,27 +44,43 @@ class _MerchantOnboardingScreenState
   Future<void> _submitApplication(KuStrings s) async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _submitting = true);
-    await ref.read(merchantWorkspaceProvider.notifier).submitMerchantApplication(
-          nameAr: _nameArCtrl.text,
-          nameEn: _nameEnCtrl.text,
-          description: _descCtrl.text,
-          governorate: _gov.id,
-          address: _addressCtrl.text,
-          phone: '+964${_phoneCtrl.text.replaceAll(RegExp(r'\D'), '')}',
-          businessLicenseRef: _licenseCtrl.text,
-        );
-    if (!mounted) return;
-    setState(() => _submitting = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          s.t(
-            'تم إرسال طلب فتح المتجر للإدارة بنجاح — بانتظار الاعتماد',
-            'Merchant application submitted for Admin approval',
+    try {
+      await ref
+          .read(merchantWorkspaceProvider.notifier)
+          .submitMerchantApplication(
+            nameAr: _nameArCtrl.text,
+            nameEn: _nameEnCtrl.text,
+            description: _descCtrl.text,
+            governorate: _gov.id,
+            address: _addressCtrl.text,
+            phone: KuValidators.normalizeIraqPhone(_phoneCtrl.text),
+            businessLicenseRef: _licenseCtrl.text,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            s.t(
+              'تم إرسال طلب فتح المتجر للإدارة بنجاح — بانتظار الاعتماد',
+              'Merchant application submitted for Admin approval',
+            ),
           ),
         ),
-      ),
-    );
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            s.t('تعذر إرسال الطلب حالياً، يرجى المحاولة مجدداً',
+                'Could not submit application right now'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override

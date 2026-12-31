@@ -16,7 +16,13 @@ void main() {
   group('KuValidators', () {
     test('validates Iraqi mobile numbers', () {
       expect(KuValidators.iraqPhone('7701234567'), isNull);
-      expect(KuValidators.iraqPhone('07701234567'), isNotNull);
+      expect(KuValidators.iraqPhone('07701234567'), isNull);
+      expect(KuValidators.iraqPhone('+9647701234567'), isNull);
+      expect(
+        KuValidators.normalizeIraqPhone('0770 123 4567'),
+        '+9647701234567',
+      );
+      expect(KuValidators.iraqPhone('08701234567'), isNotNull);
       expect(KuValidators.iraqPhone('12345'), isNotNull);
     });
 

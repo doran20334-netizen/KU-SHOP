@@ -1,10 +1,18 @@
 rules_version = '2';
 
+// Assumed Data Model & Principal Access Matrix — KU SHOP Iraqi Multi-Vendor Marketplace:
+// - users/{uid}: private PII & RBAC profile; owner/admin read, self-create as 'customer' only, bounded self-update, regular admin manages customer/merchant only, super_admin manages admins.
+// - customers/{uid}, addresses/{addressId}, carts/{uid}, wishlists/{uid}: strictly owner-isolated (admin read on customers/addresses), schema-validated on create & update.
+// - merchants/{merchantId}, stores/{storeId}: active user submits 'pending' onboarding; active stores publicly readable; merchant edits non-privileged metadata; admin approves/manages.
+// - products/{productId}: published products publicly readable; active merchant creates/edits own draft/pending_review products & adjusts stock on published; admin creates/moderates validated products linked to active stores.
+// - orders/{orderId}: customer creates validated COD orders against active stores (non-negative bounded totals); customer cancels pending; merchant advances valid state machine; admin oversees.
+// - reviews/{reviewId}, coupons/{code}, promotions/{id}, support_tickets/{ticketId}, payout_requests/{id}, notifications/{id}, catalog metadata: least-privilege RBAC with full create & update schema bounds.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // =========================================================================
-    // Core Auth, Existence, Suspension, & Role Helpers (Zero un-gated get())
+    // Core Auth, Existence, Suspension, & Validator Helpers
     // =========================================================================
 
     function isSignedIn() {
@@ -55,8 +63,16 @@ service cloud.firestore {
       return val is string && val.size() > 0 && val.size() <= maxLen;
     }
 
+    function isValidDocId(val) {
+      return val is string && val.size() > 0 && val.size() <= 128 && !val.matches('.*[/].*');
+    }
+
     function isOptionalString(data, key, maxLen) {
       return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] == null || data[key] is bool;
     }
 
     function isValidOrderTransition(fromStatus, toStatus) {
@@ -67,50 +83,171 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 1. Users — Strict RBAC & Privilege Escalation Protection
+    // Collection Schema Validators (Enforced on BOTH create and update)
+    // =========================================================================
+
+    function isValidUserData(data) {
+      return data.keys().hasOnly([
+          'publicId', 'fullName', 'email', 'phone', 'avatarUrl', 'role',
+          'status', 'defaultGovernorate', 'fcmTokens', 'lastPlatform',
+          'createdAt', 'updatedAt'
+        ])
+        && isOptionalString(data, 'publicId', 32)
+        && isOptionalString(data, 'fullName', 120)
+        && isOptionalString(data, 'email', 160)
+        && isOptionalString(data, 'phone', 32)
+        && isOptionalString(data, 'avatarUrl', 1000)
+        && isOptionalString(data, 'defaultGovernorate', 40)
+        && isOptionalString(data, 'lastPlatform', 32)
+        && (!('fcmTokens' in data) || (data.fcmTokens is list && data.fcmTokens.size() <= 10))
+        && data.get('role', '') in ['customer', 'merchant', 'admin', 'super_admin']
+        && data.get('status', '') in ['active', 'suspended'];
+    }
+
+    function isValidAddressData(data) {
+      return data.keys().hasOnly([
+          'userId', 'label', 'governorate', 'district',
+          'nearestLandmark', 'phone', 'isDefault', 'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.get('userId', ''))
+        && isNonEmptyString(data.get('label', ''), 60)
+        && isNonEmptyString(data.get('governorate', ''), 60)
+        && isNonEmptyString(data.get('district', ''), 100)
+        && isNonEmptyString(data.get('nearestLandmark', ''), 200)
+        && isOptionalString(data, 'phone', 32)
+        && data.get('isDefault', false) is bool;
+    }
+
+    function isValidMerchantData(data) {
+      return data.keys().hasOnly([
+          'uid', 'publicId', 'storeNameAr', 'businessLicenseRef',
+          'approvalStatus', 'isSuspended', 'createdAt', 'updatedAt'
+        ])
+        && isOptionalString(data, 'uid', 128)
+        && isOptionalString(data, 'publicId', 32)
+        && isOptionalString(data, 'storeNameAr', 120)
+        && isOptionalString(data, 'businessLicenseRef', 120)
+        && data.get('approvalStatus', '') in ['pending', 'approved', 'rejected', 'suspended']
+        && data.get('isSuspended', false) is bool;
+    }
+
+    function isValidStoreData(data) {
+      return data.keys().hasOnly([
+          'publicId', 'merchantId', 'nameAr', 'nameEn', 'description', 'logoUrl', 'bannerUrl',
+          'governorate', 'address', 'phone', 'workingHours',
+          'rating', 'reviewsCount', 'productsCount', 'commissionRate',
+          'approvalStatus', 'isActive', 'isFeatured', 'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.get('merchantId', ''))
+        && isOptionalString(data, 'publicId', 32)
+        && isNonEmptyString(data.get('nameAr', ''), 120)
+        && isOptionalString(data, 'nameEn', 120)
+        && isOptionalString(data, 'description', 1000)
+        && isOptionalString(data, 'logoUrl', 2000)
+        && isOptionalString(data, 'bannerUrl', 2000)
+        && isNonEmptyString(data.get('governorate', ''), 60)
+        && isNonEmptyString(data.get('address', ''), 250)
+        && isNonEmptyString(data.get('phone', ''), 32)
+        && isOptionalString(data, 'workingHours', 160)
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && (!('reviewsCount' in data) || (data.reviewsCount is int && data.reviewsCount >= 0 && data.reviewsCount <= 1000000))
+        && (!('productsCount' in data) || (data.productsCount is int && data.productsCount >= 0 && data.productsCount <= 100000))
+        && (!('commissionRate' in data) || (data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 0.5))
+        && data.get('approvalStatus', '') in ['pending', 'approved', 'rejected', 'suspended']
+        && data.get('isActive', false) is bool
+        && isOptionalBool(data, 'isFeatured');
+    }
+
+    function isValidPromotionData(data) {
+      return data.keys().hasOnly([
+          'merchantId', 'titleAr', 'titleEn', 'discountPercent',
+          'startsAt', 'endsAt', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.get('merchantId', ''))
+        && isNonEmptyString(data.get('titleAr', ''), 140)
+        && isOptionalString(data, 'titleEn', 140)
+        && data.get('discountPercent', 0) is int
+        && data.discountPercent >= 1
+        && data.discountPercent <= 90
+        && isOptionalBool(data, 'isActive');
+    }
+
+    function isValidProductData(data) {
+      return data.keys().hasOnly([
+          'merchantId', 'storeId', 'storeName', 'titleAr', 'titleEn', 'description',
+          'categoryId', 'subCategory', 'brand', 'sku', 'priceIqd', 'originalPriceIqd',
+          'stock', 'imageUrls', 'variants', 'specifications', 'rating', 'reviewsCount',
+          'salesCount', 'status', 'isFeatured', 'isTrending', 'returnPolicy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.get('merchantId', ''))
+        && isValidDocId(data.get('storeId', ''))
+        && isNonEmptyString(data.get('storeName', ''), 120)
+        && isNonEmptyString(data.get('titleAr', ''), 180)
+        && isOptionalString(data, 'titleEn', 180)
+        && isOptionalString(data, 'description', 3000)
+        && isOptionalString(data, 'categoryId', 60)
+        && isOptionalString(data, 'subCategory', 60)
+        && isOptionalString(data, 'brand', 100)
+        && isOptionalString(data, 'sku', 80)
+        && isOptionalString(data, 'returnPolicy', 300)
+        && data.get('priceIqd', 0) is int && data.priceIqd > 0 && data.priceIqd <= 500000000
+        && (!('originalPriceIqd' in data) || data.originalPriceIqd == null || (data.originalPriceIqd is int && data.originalPriceIqd > 0 && data.originalPriceIqd <= 500000000))
+        && data.get('stock', -1) is int && data.stock >= 0 && data.stock <= 100000
+        && data.get('imageUrls', null) is list && data.imageUrls.size() <= 10
+        && data.get('variants', null) is list && data.variants.size() <= 40
+        && (!('specifications' in data) || (data.specifications is map && data.specifications.size() <= 30))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && (!('reviewsCount' in data) || (data.reviewsCount is int && data.reviewsCount >= 0 && data.reviewsCount <= 1000000))
+        && (!('salesCount' in data) || (data.salesCount is int && data.salesCount >= 0 && data.salesCount <= 10000000))
+        && isOptionalBool(data, 'isFeatured')
+        && isOptionalBool(data, 'isTrending')
+        && data.get('status', '') in ['draft', 'pending_review', 'published', 'rejected'];
+    }
+
+    function isValidCouponData(data) {
+      return data.keys().hasOnly([
+          'titleAr', 'titleEn', 'flatDiscountIqd', 'percentDiscount',
+          'minOrderIqd', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.get('titleAr', ''), 160)
+        && isOptionalString(data, 'titleEn', 160)
+        && (!('flatDiscountIqd' in data) || data.flatDiscountIqd == null || (data.flatDiscountIqd is int && data.flatDiscountIqd > 0 && data.flatDiscountIqd <= 50000000))
+        && (!('percentDiscount' in data) || data.percentDiscount == null || (data.percentDiscount is int && data.percentDiscount >= 1 && data.percentDiscount <= 90))
+        && data.get('minOrderIqd', -1) is int && data.minOrderIqd >= 0 && data.minOrderIqd <= 500000000
+        && data.get('isActive', false) is bool;
+    }
+
+    // =========================================================================
+    // 1. Users — Strict RBAC & Horizontal/Vertical Privilege Protection
     // =========================================================================
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
 
       allow create: if isOwner(uid)
-        && request.resource.data.keys().hasOnly([
-          'publicId', 'fullName', 'email', 'phone', 'avatarUrl', 'role',
-          'status', 'defaultGovernorate', 'createdAt', 'updatedAt'
-        ])
-        && isOptionalString(request.resource.data, 'publicId', 32)
-        && isOptionalString(request.resource.data, 'fullName', 120)
-        && isOptionalString(request.resource.data, 'email', 160)
-        && isOptionalString(request.resource.data, 'phone', 32)
-        && isOptionalString(request.resource.data, 'avatarUrl', 500)
-        && isOptionalString(request.resource.data, 'defaultGovernorate', 40)
+        && isValidUserData(request.resource.data)
+        && !('fcmTokens' in request.resource.data)
         && request.resource.data.role == 'customer'
         && request.resource.data.status == 'active';
 
-      allow update: if
-        // Self-update: active user may only update safe profile fields (never role/status)
+      allow update: if isValidUserData(request.resource.data) && (
+        // Self-update: active user may only update safe profile fields (never role/status/email)
         (isActiveOwner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'publicId', 'fullName', 'phone', 'avatarUrl', 'defaultGovernorate',
             'fcmTokens', 'lastPlatform', 'updatedAt'
           ])
           && (!('publicId' in request.resource.data.diff(resource.data).affectedKeys())
-              || resource.data.get('publicId', '') == '')
-          && isOptionalString(request.resource.data, 'publicId', 32)
-          && isOptionalString(request.resource.data, 'fullName', 120)
-          && isOptionalString(request.resource.data, 'phone', 32)
-          && isOptionalString(request.resource.data, 'avatarUrl', 500)
-          && isOptionalString(request.resource.data, 'defaultGovernorate', 40)
-          && (!( 'fcmTokens' in request.resource.data )
-              || (request.resource.data.fcmTokens is list && request.resource.data.fcmTokens.size() <= 10))
-          && isOptionalString(request.resource.data, 'lastPlatform', 32))
-        // Regular admin: may manage status and customer/merchant roles on non-super_admin users ONLY
+              || resource.data.get('publicId', '') == ''))
+        // Regular admin: may ONLY manage customer/merchant accounts (never peer admins or super_admins)
         || (isAdmin()
-          && resource.data.get('role', '') != 'super_admin'
+          && resource.data.get('role', '') in ['customer', 'merchant']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])
           && request.resource.data.get('role', '') in ['customer', 'merchant']
           && request.resource.data.get('status', '') in ['active', 'suspended'])
-        // Super admin: full user administration
-        || isSuperAdmin();
+        // Super admin: full validated user administration
+        || isSuperAdmin()
+      );
 
       allow delete: if isSuperAdmin();
     }
@@ -121,30 +258,25 @@ service cloud.firestore {
     match /customers/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create, update: if isActiveOwner(uid)
-        && request.resource.data.keys().size() <= 15;
+        && request.resource.data.keys().hasOnly([
+          'uid', 'preferredLanguage', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && (!('uid' in request.resource.data) || request.resource.data.uid == uid)
+        && isOptionalString(request.resource.data, 'preferredLanguage', 16)
+        && isOptionalString(request.resource.data, 'notes', 500);
       allow delete: if isSuperAdmin();
     }
 
     match /addresses/{addressId} {
       allow read: if isSignedIn() && (resource.data.get('userId', '') == request.auth.uid || isAdmin());
       allow create: if isActiveUser()
-        && request.resource.data.keys().hasOnly([
-          'userId', 'label', 'governorate', 'district',
-          'nearestLandmark', 'phone', 'isDefault', 'createdAt'
-        ])
-        && request.resource.data.userId == request.auth.uid
-        && isNonEmptyString(request.resource.data.label, 60)
-        && isNonEmptyString(request.resource.data.governorate, 60)
-        && isNonEmptyString(request.resource.data.district, 100)
-        && isNonEmptyString(request.resource.data.nearestLandmark, 200)
-        && isOptionalString(request.resource.data, 'phone', 32)
-        && request.resource.data.isDefault is bool;
+        && isValidAddressData(request.resource.data)
+        && request.resource.data.userId == request.auth.uid;
       allow update: if isActiveUser()
         && resource.data.get('userId', '') == request.auth.uid
+        && isValidAddressData(request.resource.data)
         && request.resource.data.userId == resource.data.userId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'label', 'governorate', 'district', 'nearestLandmark', 'phone', 'isDefault', 'updatedAt'
-        ]);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'createdAt']);
       allow delete: if (isActiveUser() && resource.data.get('userId', '') == request.auth.uid) || isAdmin();
     }
 
@@ -154,28 +286,24 @@ service cloud.firestore {
     match /merchants/{merchantId} {
       allow read: if isOwner(merchantId) || isAdmin();
 
-      // Any active signed-in user may submit a pending merchant application for their own UID
       allow create: if isActiveOwner(merchantId)
-        && request.resource.data.keys().hasOnly([
-          'uid', 'publicId', 'storeNameAr', 'businessLicenseRef',
-          'approvalStatus', 'isSuspended', 'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.uid == request.auth.uid
-        && isOptionalString(request.resource.data, 'publicId', 32)
-        && isNonEmptyString(request.resource.data.storeNameAr, 120)
-        && isNonEmptyString(request.resource.data.businessLicenseRef, 120)
+        && isValidMerchantData(request.resource.data)
+        && request.resource.data.get('uid', '') == request.auth.uid
+        && isNonEmptyString(request.resource.data.get('storeNameAr', ''), 120)
+        && isNonEmptyString(request.resource.data.get('businessLicenseRef', ''), 120)
         && request.resource.data.approvalStatus == 'pending'
         && request.resource.data.isSuspended == false;
 
-      allow update: if
+      allow update: if isValidMerchantData(request.resource.data) && (
         (isActiveOwner(merchantId)
           && resource.data.get('isSuspended', false) == false
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'storeNameAr', 'businessLicenseRef', 'updatedAt'
           ])
-          && isNonEmptyString(request.resource.data.storeNameAr, 120)
-          && isNonEmptyString(request.resource.data.businessLicenseRef, 120))
-        || isAdmin();
+          && isNonEmptyString(request.resource.data.get('storeNameAr', ''), 120)
+          && isNonEmptyString(request.resource.data.get('businessLicenseRef', ''), 120))
+        || isAdmin()
+      );
 
       allow delete: if isSuperAdmin();
     }
@@ -185,41 +313,28 @@ service cloud.firestore {
         || (isSignedIn() && resource.data.get('merchantId', '') == request.auth.uid)
         || isAdmin();
 
-      // Allow active user to create their own pending inactive store during onboarding (storeId == uid)
-      allow create: if isActiveOwner(storeId)
-        && request.resource.data.keys().hasOnly([
-          'publicId', 'merchantId', 'nameAr', 'nameEn', 'description', 'logoUrl', 'bannerUrl',
-          'governorate', 'address', 'phone', 'workingHours',
-          'rating', 'reviewsCount', 'productsCount', 'commissionRate',
-          'approvalStatus', 'isActive', 'isFeatured', 'createdAt', 'updatedAt'
-        ])
-        && isOptionalString(request.resource.data, 'publicId', 32)
-        && request.resource.data.merchantId == request.auth.uid
-        && isNonEmptyString(request.resource.data.nameAr, 120)
-        && isOptionalString(request.resource.data, 'nameEn', 120)
-        && isOptionalString(request.resource.data, 'description', 1000)
-        && isNonEmptyString(request.resource.data.governorate, 60)
-        && isNonEmptyString(request.resource.data.address, 250)
-        && isNonEmptyString(request.resource.data.phone, 32)
-        && request.resource.data.approvalStatus == 'pending'
-        && request.resource.data.isActive == false
-        && request.resource.data.isFeatured == false
-        && request.resource.data.get('rating', 0) == 0
-        && request.resource.data.get('reviewsCount', 0) == 0
-        && request.resource.data.get('productsCount', 0) == 0
-        && request.resource.data.get('commissionRate', 0.08) == 0.08;
+      allow create: if isValidStoreData(request.resource.data) && (
+        isAdmin()
+        || (isActiveOwner(storeId)
+          && request.resource.data.merchantId == request.auth.uid
+          && request.resource.data.approvalStatus == 'pending'
+          && request.resource.data.isActive == false
+          && request.resource.data.get('isFeatured', false) == false
+          && request.resource.data.get('rating', 0) == 0
+          && request.resource.data.get('reviewsCount', 0) == 0
+          && request.resource.data.get('productsCount', 0) == 0
+          && request.resource.data.get('commissionRate', 0.08) == 0.08)
+      );
 
-      // Active merchant may edit only non-privileged store metadata; approval/active/commission/ratings are admin-only
-      allow update: if
-        (isActiveMerchant()
+      allow update: if isValidStoreData(request.resource.data) && (
+        isAdmin()
+        || (isActiveMerchant()
           && resource.data.get('merchantId', '') == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'nameAr', 'nameEn', 'description', 'logoUrl', 'bannerUrl',
             'governorate', 'address', 'phone', 'workingHours', 'updatedAt'
-          ])
-          && isNonEmptyString(request.resource.data.nameAr, 120)
-          && isOptionalString(request.resource.data, 'description', 1000))
-        || isAdmin();
+          ]))
+      );
 
       allow delete: if isAdmin();
     }
@@ -229,85 +344,90 @@ service cloud.firestore {
     // =========================================================================
     match /categories/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'nameAr', 'nameEn', 'iconName', 'subcategories', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(request.resource.data.get('nameAr', ''), 100)
+        && isOptionalString(request.resource.data, 'nameEn', 100)
+        && isOptionalString(request.resource.data, 'iconName', 60)
+        && (!('subcategories' in request.resource.data) || (request.resource.data.subcategories is list && request.resource.data.subcategories.size() <= 40))
+        && (!('sortOrder' in request.resource.data) || (request.resource.data.sortOrder is int && request.resource.data.sortOrder >= 0 && request.resource.data.sortOrder <= 1000))
+        && isOptionalBool(request.resource.data, 'isActive');
+      allow delete: if isAdmin();
     }
 
     match /brands/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['nameAr', 'nameEn', 'logoUrl', 'isActive', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(request.resource.data.get('nameAr', ''), 120)
+        && isOptionalString(request.resource.data, 'nameEn', 120)
+        && isOptionalString(request.resource.data, 'logoUrl', 2000)
+        && isOptionalBool(request.resource.data, 'isActive');
+      allow delete: if isAdmin();
     }
 
     match /banners/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['titleAr', 'titleEn', 'subtitleAr', 'subtitleEn', 'imageUrl', 'targetRoute', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(request.resource.data.get('titleAr', ''), 160)
+        && isOptionalString(request.resource.data, 'titleEn', 160)
+        && isOptionalString(request.resource.data, 'subtitleAr', 240)
+        && isOptionalString(request.resource.data, 'subtitleEn', 240)
+        && isOptionalString(request.resource.data, 'imageUrl', 2000)
+        && isOptionalString(request.resource.data, 'targetRoute', 200)
+        && isOptionalBool(request.resource.data, 'isActive');
+      allow delete: if isAdmin();
     }
 
     match /promotions/{id} {
       allow read: if true;
-      allow create: if isAdmin()
-        || (isActiveMerchant()
-          && request.resource.data.keys().hasOnly([
-            'merchantId', 'titleAr', 'titleEn', 'discountPercent',
-            'startsAt', 'endsAt', 'isActive', 'createdAt', 'updatedAt'
-          ])
-          && request.resource.data.merchantId == request.auth.uid
-          && isNonEmptyString(request.resource.data.titleAr, 140)
-          && request.resource.data.discountPercent is int
-          && request.resource.data.discountPercent >= 1
-          && request.resource.data.discountPercent <= 90);
-      allow update: if isAdmin()
-        || (isActiveMerchant()
-          && resource.data.get('merchantId', '') == request.auth.uid
-          && request.resource.data.merchantId == resource.data.merchantId
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'titleAr', 'titleEn', 'discountPercent', 'startsAt', 'endsAt', 'isActive', 'updatedAt'
-          ]));
+      allow create: if isValidPromotionData(request.resource.data)
+        && (isAdmin() || (isActiveMerchant() && request.resource.data.merchantId == request.auth.uid));
+      allow update: if isValidPromotionData(request.resource.data)
+        && (isAdmin()
+          || (isActiveMerchant()
+            && resource.data.get('merchantId', '') == request.auth.uid
+            && request.resource.data.merchantId == resource.data.merchantId
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['merchantId', 'createdAt'])));
       allow delete: if isAdmin()
         || (isActiveMerchant() && resource.data.get('merchantId', '') == request.auth.uid);
     }
 
     // =========================================================================
-    // 5. Products (Store ownership verified; Published stock updates allowed)
+    // 5. Products (Store ownership & existence verified; full bounds on create & update)
     // =========================================================================
     match /products/{productId} {
       allow read: if resource.data.get('status', '') == 'published'
         || (isSignedIn() && resource.data.get('merchantId', '') == request.auth.uid)
         || isAdmin();
 
-      allow create: if isActiveMerchant()
-        && request.resource.data.keys().hasOnly([
-          'merchantId', 'storeId', 'storeName', 'titleAr', 'titleEn', 'description',
-          'categoryId', 'subCategory', 'brand', 'sku', 'priceIqd', 'originalPriceIqd',
-          'stock', 'imageUrls', 'variants', 'specifications', 'rating', 'reviewsCount',
-          'salesCount', 'status', 'isFeatured', 'isTrending', 'returnPolicy',
-          'createdAt', 'updatedAt'
-        ])
-        && request.resource.data.merchantId == request.auth.uid
-        && exists(/databases/$(database)/documents/stores/$(request.resource.data.storeId))
-        && get(/databases/$(database)/documents/stores/$(request.resource.data.storeId)).data.get('merchantId', '') == request.auth.uid
-        && isNonEmptyString(request.resource.data.titleAr, 180)
-        && isOptionalString(request.resource.data, 'titleEn', 180)
-        && isOptionalString(request.resource.data, 'description', 3000)
-        && request.resource.data.priceIqd is int && request.resource.data.priceIqd > 0 && request.resource.data.priceIqd <= 500000000
-        && request.resource.data.stock is int && request.resource.data.stock >= 0 && request.resource.data.stock <= 100000
-        && request.resource.data.imageUrls is list && request.resource.data.imageUrls.size() <= 10
-        && request.resource.data.variants is list && request.resource.data.variants.size() <= 40
-        && request.resource.data.status in ['draft', 'pending_review']
-        && request.resource.data.get('isFeatured', false) == false
-        && request.resource.data.get('isTrending', false) == false
-        && request.resource.data.get('rating', 0) == 0
-        && request.resource.data.get('reviewsCount', 0) == 0
-        && request.resource.data.get('salesCount', 0) == 0;
+      allow create: if isValidProductData(request.resource.data) && (
+        (isAdmin()
+          && exists(/databases/$(database)/documents/stores/$(request.resource.data.merchantId))
+          && get(/databases/$(database)/documents/stores/$(request.resource.data.merchantId)).data.get('isActive', false) == true
+          && request.resource.data.status in ['draft', 'pending_review', 'published'])
+        || (isActiveMerchant()
+          && request.resource.data.merchantId == request.auth.uid
+          && exists(/databases/$(database)/documents/stores/$(request.resource.data.storeId))
+          && get(/databases/$(database)/documents/stores/$(request.resource.data.storeId)).data.get('merchantId', '') == request.auth.uid
+          && request.resource.data.status in ['draft', 'pending_review']
+          && request.resource.data.get('isFeatured', false) == false
+          && request.resource.data.get('isTrending', false) == false
+          && request.resource.data.get('rating', 0) == 0
+          && request.resource.data.get('reviewsCount', 0) == 0
+          && request.resource.data.get('salesCount', 0) == 0)
+      );
 
-      allow update: if isAdmin()
+      allow update: if isValidProductData(request.resource.data) && (
+        isAdmin()
         // Dedicated branch: active merchant may adjust stock on their own published product
         || (isActiveMerchant()
           && resource.data.get('merchantId', '') == request.auth.uid
           && resource.data.get('status', '') == 'published'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedAt'])
-          && request.resource.data.stock is int
-          && request.resource.data.stock >= 0
-          && request.resource.data.stock <= 100000)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedAt']))
         // General edit branch: merchant editing product fields puts it into draft or pending_review
         || (isActiveMerchant()
           && resource.data.get('merchantId', '') == request.auth.uid
@@ -318,10 +438,8 @@ service cloud.firestore {
             'storeName', 'titleAr', 'titleEn', 'description', 'categoryId', 'subCategory',
             'brand', 'sku', 'priceIqd', 'originalPriceIqd', 'stock', 'imageUrls',
             'variants', 'specifications', 'status', 'returnPolicy', 'updatedAt'
-          ])
-          && isNonEmptyString(request.resource.data.titleAr, 180)
-          && request.resource.data.priceIqd is int && request.resource.data.priceIqd > 0
-          && request.resource.data.stock is int && request.resource.data.stock >= 0);
+          ]))
+      );
 
       allow delete: if (isActiveMerchant() && resource.data.get('merchantId', '') == request.auth.uid) || isAdmin();
     }
@@ -348,7 +466,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 7. Orders — Financial Integrity & Controlled State Machine
+    // 7. Orders — Active Store Verification, Financial Bounds & State Machine
     // =========================================================================
     match /orders/{orderId} {
       allow read: if isSignedIn()
@@ -365,22 +483,37 @@ service cloud.firestore {
           'status', 'rejectionOrCancelReason', 'createdAtIso', 'createdAt'
         ])
         && request.resource.data.customerId == request.auth.uid
+        && isValidDocId(request.resource.data.get('merchantId', ''))
         && exists(/databases/$(database)/documents/stores/$(request.resource.data.merchantId))
-        && isNonEmptyString(request.resource.data.orderNumber, 40)
-        && isNonEmptyString(request.resource.data.deliveryAddress, 300)
+        && get(/databases/$(database)/documents/stores/$(request.resource.data.merchantId)).data.get('isActive', false) == true
+        && isNonEmptyString(request.resource.data.get('orderNumber', ''), 40)
+        && isOptionalString(request.resource.data, 'customerName', 120)
+        && isOptionalString(request.resource.data, 'customerPhone', 32)
+        && isNonEmptyString(request.resource.data.get('storeName', ''), 120)
+        && isNonEmptyString(request.resource.data.get('governorate', ''), 60)
+        && isNonEmptyString(request.resource.data.get('deliveryAddress', ''), 300)
+        && isOptionalString(request.resource.data, 'rejectionOrCancelReason', 300)
+        && isOptionalString(request.resource.data, 'createdAtIso', 48)
         && request.resource.data.items is list
         && request.resource.data.items.size() > 0
         && request.resource.data.items.size() <= 50
         && request.resource.data.paymentMethod == 'cod'
         && request.resource.data.paymentStatus == 'unpaid'
         && request.resource.data.status == 'pending'
-        && request.resource.data.subtotalIqd is int && request.resource.data.subtotalIqd > 0
-        && request.resource.data.shippingIqd is int && request.resource.data.shippingIqd >= 0
-        && request.resource.data.discountIqd is int && request.resource.data.discountIqd >= 0
-        && request.resource.data.totalIqd is int
+        && request.resource.data.subtotalIqd is int && request.resource.data.subtotalIqd > 0 && request.resource.data.subtotalIqd <= 500000000
+        && request.resource.data.shippingIqd is int && request.resource.data.shippingIqd >= 0 && request.resource.data.shippingIqd <= 50000000
+        && request.resource.data.discountIqd is int && request.resource.data.discountIqd >= 0 && request.resource.data.discountIqd <= request.resource.data.subtotalIqd + request.resource.data.shippingIqd
+        && (!('platformCommissionIqd' in request.resource.data) || (request.resource.data.platformCommissionIqd is int && request.resource.data.platformCommissionIqd >= 0 && request.resource.data.platformCommissionIqd <= request.resource.data.subtotalIqd))
+        && request.resource.data.totalIqd is int && request.resource.data.totalIqd >= 0 && request.resource.data.totalIqd <= 550000000
         && request.resource.data.totalIqd == request.resource.data.subtotalIqd + request.resource.data.shippingIqd - request.resource.data.discountIqd;
 
-      allow update: if isAdmin()
+      allow update: if (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'paymentStatus', 'rejectionOrCancelReason', 'updatedAt'
+          ])
+          && request.resource.data.get('status', '') in ['pending', 'confirmed', 'preparing', 'shipped', 'delivered', 'cancelled', 'refunded']
+          && request.resource.data.get('paymentStatus', '') in ['unpaid', 'paid', 'refunded']
+          && isOptionalString(request.resource.data, 'rejectionOrCancelReason', 300))
         // Customer may ONLY cancel their own pending order; financial fields are immutable
         || (isActiveUser()
           && resource.data.get('customerId', '') == request.auth.uid
@@ -407,7 +540,7 @@ service cloud.firestore {
         && (resource.data.get('customerId', '') == request.auth.uid
             || resource.data.get('merchantId', '') == request.auth.uid
             || isAdmin());
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
     // =========================================================================
@@ -420,30 +553,44 @@ service cloud.firestore {
           'userId', 'productId', 'authorName', 'rating', 'comment', 'createdAt'
         ])
         && request.resource.data.userId == request.auth.uid
-        && isNonEmptyString(request.resource.data.productId, 80)
-        && isNonEmptyString(request.resource.data.comment, 1000)
+        && isValidDocId(request.resource.data.get('productId', ''))
+        && exists(/databases/$(database)/documents/products/$(request.resource.data.productId))
+        && isNonEmptyString(request.resource.data.get('authorName', ''), 120)
+        && isNonEmptyString(request.resource.data.get('comment', ''), 1000)
         && request.resource.data.rating is number
         && request.resource.data.rating >= 1 && request.resource.data.rating <= 5;
-      allow update: if isAdmin()
+      allow update: if (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt'])
+          && isNonEmptyString(request.resource.data.get('comment', ''), 1000)
+          && request.resource.data.rating is number
+          && request.resource.data.rating >= 1 && request.resource.data.rating <= 5)
         || (isActiveUser()
           && resource.data.get('userId', '') == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt'])
-          && isNonEmptyString(request.resource.data.comment, 1000)
+          && isNonEmptyString(request.resource.data.get('comment', ''), 1000)
           && request.resource.data.rating is number
           && request.resource.data.rating >= 1 && request.resource.data.rating <= 5);
       allow delete: if (isActiveUser() && resource.data.get('userId', '') == request.auth.uid) || isAdmin();
     }
 
-    // Single-code lookup allowed for active users; collection enumeration restricted to admins
     match /coupons/{code} {
       allow get: if isActiveUser();
-      allow list, write: if isAdmin();
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() && isValidCouponData(request.resource.data);
     }
 
-    // Notifications: users may only toggle isRead/readAt on their own notifications (no userId hijack!)
     match /notifications/{id} {
       allow read: if isSignedIn() && (resource.data.get('userId', '') == request.auth.uid || isAdmin());
-      allow create: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly([
+          'userId', 'titleAr', 'titleEn', 'bodyAr', 'bodyEn', 'isRead', 'readAt', 'createdAt'
+        ])
+        && isValidDocId(request.resource.data.get('userId', ''))
+        && isNonEmptyString(request.resource.data.get('titleAr', ''), 160)
+        && isOptionalString(request.resource.data, 'titleEn', 160)
+        && isNonEmptyString(request.resource.data.get('bodyAr', ''), 1000)
+        && isOptionalString(request.resource.data, 'bodyEn', 1000)
+        && request.resource.data.isRead == false;
       allow update: if isActiveUser()
         && resource.data.get('userId', '') == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead', 'readAt'])
@@ -458,14 +605,17 @@ service cloud.firestore {
           'userId', 'subject', 'message', 'status', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.userId == request.auth.uid
-        && isNonEmptyString(request.resource.data.subject, 160)
-        && isNonEmptyString(request.resource.data.message, 2000)
+        && isNonEmptyString(request.resource.data.get('subject', ''), 160)
+        && isNonEmptyString(request.resource.data.get('message', ''), 2000)
         && request.resource.data.status == 'open';
-      allow update: if isAdmin()
+      allow update: if (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'message', 'updatedAt'])
+          && request.resource.data.get('status', '') in ['open', 'resolved', 'closed']
+          && isNonEmptyString(request.resource.data.get('message', ''), 2000))
         || (isActiveUser()
           && resource.data.get('userId', '') == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['message', 'updatedAt'])
-          && isNonEmptyString(request.resource.data.message, 2000));
+          && isNonEmptyString(request.resource.data.get('message', ''), 2000));
       allow delete: if isSuperAdmin();
     }
 
@@ -490,11 +640,13 @@ service cloud.firestore {
           'accountRef', 'status', 'createdAtIso', 'createdAt'
         ])
         && request.resource.data.merchantId == request.auth.uid
+        && isNonEmptyString(request.resource.data.get('storeName', ''), 120)
         && request.resource.data.amountIqd is int
         && request.resource.data.amountIqd > 0
         && request.resource.data.amountIqd <= 500000000
-        && isNonEmptyString(request.resource.data.payoutMethod, 60)
-        && isNonEmptyString(request.resource.data.accountRef, 120)
+        && isNonEmptyString(request.resource.data.get('payoutMethod', ''), 60)
+        && isNonEmptyString(request.resource.data.get('accountRef', ''), 120)
+        && isOptionalString(request.resource.data, 'createdAtIso', 48)
         && request.resource.data.status == 'pending';
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
@@ -514,7 +666,15 @@ service cloud.firestore {
 
     match /platform_settings/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['commissionRate', 'supportPhone', 'supportEmail', 'updatedAt'])
+        && (!('commissionRate' in request.resource.data)
+            || (request.resource.data.commissionRate is number
+                && request.resource.data.commissionRate >= 0
+                && request.resource.data.commissionRate <= 0.5))
+        && isOptionalString(request.resource.data, 'supportPhone', 32)
+        && isOptionalString(request.resource.data, 'supportEmail', 160);
+      allow delete: if isSuperAdmin();
     }
   }
 }

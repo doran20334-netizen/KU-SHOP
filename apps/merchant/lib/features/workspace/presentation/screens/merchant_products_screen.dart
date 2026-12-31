@@ -10,9 +10,56 @@ import 'package:ku_shared_widgets/ku_shared_widgets.dart';
 import '../providers/merchant_workspace_provider.dart';
 import '../widgets/merchant_shell_nav.dart';
 
-/// Sections 6.C & 6.D: Merchant Product, Image Upload & Inventory Management.
+/// Sections 6.C & 6.D: Merchant Product, Category, Discount, Image Upload & Inventory Management.
 class MerchantProductsScreen extends ConsumerWidget {
   const MerchantProductsScreen({super.key});
+
+  static const _categories = [
+    ('electronics', 'إلكترونيات وهواتف', 'Electronics & Phones'),
+    ('watches', 'ساعات ذكية وفاخرة', 'Watches'),
+    ('audio', 'سماعات وصوتيات', 'Audio & Headphones'),
+    ('perfumes', 'عطور وتجميل', 'Perfumes & Beauty'),
+    ('fashion', 'أزياء وحقائب', 'Fashion & Bags'),
+    ('home', 'المنزل والمطبخ', 'Home & Kitchen'),
+  ];
+
+  void _confirmDeleteProduct(
+    BuildContext context,
+    WidgetRef ref,
+    KuStrings s,
+    ProductModel product,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(s.t('حذف المنتج', 'Delete Product')),
+        content: Text(
+          s.t('هل أنت متأكد من حذف "${product.titleAr}" نهائياً؟',
+              'Permanently delete "${product.titleEn}"?'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(s.cancel),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: KuColors.danger,
+              minimumSize: const Size(96, 40),
+            ),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await ref
+                  .read(merchantWorkspaceProvider.notifier)
+                  .deleteProduct(product.id);
+            },
+            child: Text(s.confirm),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _openProductEditor(
     BuildContext context,
@@ -27,26 +74,33 @@ class MerchantProductsScreen extends ConsumerWidget {
     final skuCtrl = TextEditingController(text: existing?.sku ?? '');
     final priceCtrl =
         TextEditingController(text: existing?.priceIqd.toString() ?? '');
+    final origPriceCtrl = TextEditingController(
+        text: existing?.originalPriceIqd?.toString() ?? '');
     final stockCtrl =
         TextEditingController(text: existing?.stock.toString() ?? '10');
-    String categoryId = existing?.categoryId.isNotEmpty == true
+    String categoryId = _categories.any((c) => c.$1 == existing?.categoryId)
         ? existing!.categoryId
         : 'electronics';
-    final List<String> imageUrls = List<String>.from(existing?.imageUrls ?? const []);
+    final List<String> imageUrls =
+        List<String>.from(existing?.imageUrls ?? const []);
     bool submitForReview = true;
     bool pickingImage = false;
+    bool saving = false;
     final picker = ImagePicker();
 
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(
             20,
             16,
             20,
-            MediaQuery.of(ctx).viewInsets.bottom + 20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
           child: SingleChildScrollView(
             child: Column(
@@ -62,7 +116,7 @@ class MerchantProductsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
 
-                // Product Images Uploader (Gallery Picker -> compressed Data URI)
+                // Product Images Uploader
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -119,7 +173,7 @@ class MerchantProductsScreen extends ConsumerWidget {
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: imageUrls.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (_, idx) => Stack(
                         children: [
                           ClipRRect(
@@ -134,8 +188,8 @@ class MerchantProductsScreen extends ConsumerWidget {
                             top: 2,
                             left: 2,
                             child: InkWell(
-                              onTap: () => setModalState(
-                                  () => imageUrls.removeAt(idx)),
+                              onTap: () =>
+                                  setModalState(() => imageUrls.removeAt(idx)),
                               child: Container(
                                 padding: const EdgeInsets.all(3),
                                 decoration: const BoxDecoration(
@@ -154,10 +208,29 @@ class MerchantProductsScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                 ],
 
+                DropdownButtonFormField<String>(
+                  initialValue: categoryId,
+                  decoration: InputDecoration(
+                    labelText: s.t('قسم المنتج', 'Product Category'),
+                    prefixIcon: const Icon(Icons.category_outlined),
+                  ),
+                  items: _categories
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c.$1,
+                          child: Text(s.isArabic ? c.$2 : c.$3),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => categoryId = v);
+                  },
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: titleArCtrl,
                   decoration: InputDecoration(
-                      labelText: s.t('اسم المنتج (عربي)', 'Title (Arabic)')),
+                      labelText: s.t('اسم المنتج (عربي) *', 'Title (Arabic) *')),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -169,8 +242,8 @@ class MerchantProductsScreen extends ConsumerWidget {
                 TextField(
                   controller: descCtrl,
                   maxLines: 2,
-                  decoration: InputDecoration(
-                      labelText: s.t('الوصف', 'Description')),
+                  decoration:
+                      InputDecoration(labelText: s.t('الوصف', 'Description')),
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -180,16 +253,17 @@ class MerchantProductsScreen extends ConsumerWidget {
                         controller: priceCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
-                            labelText: s.t('السعر (د.ع)', 'Price (IQD)')),
+                            labelText: s.t('السعر (د.ع) *', 'Price (IQD) *')),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
-                        controller: stockCtrl,
+                        controller: origPriceCtrl,
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
-                            labelText: s.t('الكمية في المخزون', 'Stock Qty')),
+                            labelText:
+                                s.t('السعر قبل الخصم', 'Original Price')),
                       ),
                     ),
                   ],
@@ -199,19 +273,27 @@ class MerchantProductsScreen extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: TextField(
-                        controller: brandCtrl,
+                        controller: stockCtrl,
+                        keyboardType: TextInputType.number,
                         decoration: InputDecoration(
-                            labelText: s.t('العلامة التجارية', 'Brand')),
+                            labelText: s.t('الكمية في المخزون', 'Stock Qty')),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: TextField(
-                        controller: skuCtrl,
-                        decoration: const InputDecoration(labelText: 'SKU'),
+                        controller: brandCtrl,
+                        decoration: InputDecoration(
+                            labelText: s.t('العلامة التجارية', 'Brand')),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: skuCtrl,
+                  decoration:
+                      const InputDecoration(labelText: 'SKU (اختياري)'),
                 ),
                 const SizedBox(height: 8),
                 SwitchListTile(
@@ -220,32 +302,62 @@ class MerchantProductsScreen extends ConsumerWidget {
                   value: submitForReview,
                   onChanged: (v) => setModalState(() => submitForReview = v),
                   title: Text(
-                    s.t('إرسال للمراجعة الإدارية للنشر', 'Submit for Admin approval'),
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    s.t('إرسال للمراجعة الإدارية للنشر',
+                        'Submit for Admin approval'),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton(
-                  onPressed: () async {
-                    final price = int.tryParse(priceCtrl.text.trim()) ?? 0;
-                    final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
-                    if (titleArCtrl.text.trim().isEmpty || price <= 0) return;
-                    await ref.read(merchantWorkspaceProvider.notifier).saveProduct(
-                          existingId: existing?.id,
-                          titleAr: titleArCtrl.text,
-                          titleEn: titleEnCtrl.text,
-                          description: descCtrl.text,
-                          categoryId: categoryId,
-                          brand: brandCtrl.text,
-                          sku: skuCtrl.text,
-                          priceIqd: price,
-                          stock: stock,
-                          imageUrls: imageUrls,
-                          submitForReview: submitForReview,
-                        );
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  },
-                  child: Text(s.save),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: KuColors.accent,
+                  ),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final price = int.tryParse(priceCtrl.text.trim()) ?? 0;
+                          final origPrice =
+                              int.tryParse(origPriceCtrl.text.trim());
+                          final stock =
+                              int.tryParse(stockCtrl.text.trim()) ?? 0;
+                          if (titleArCtrl.text.trim().isEmpty || price <= 0) {
+                            return;
+                          }
+                          setModalState(() => saving = true);
+                          await ref
+                              .read(merchantWorkspaceProvider.notifier)
+                              .saveProduct(
+                                existingId: existing?.id,
+                                titleAr: titleArCtrl.text,
+                                titleEn: titleEnCtrl.text.trim().isEmpty
+                                    ? titleArCtrl.text
+                                    : titleEnCtrl.text,
+                                description: descCtrl.text,
+                                categoryId: categoryId,
+                                brand: brandCtrl.text,
+                                sku: skuCtrl.text,
+                                priceIqd: price,
+                                originalPriceIqd:
+                                    (origPrice != null && origPrice > price)
+                                        ? origPrice
+                                        : null,
+                                stock: stock,
+                                imageUrls: imageUrls,
+                                submitForReview: submitForReview,
+                              );
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(s.save),
                 ),
               ],
             ),
@@ -266,134 +378,140 @@ class MerchantProductsScreen extends ConsumerWidget {
         title: Text(s.t('المنتجات والمخزون', 'Products & Inventory')),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: KuColors.charcoal,
+        backgroundColor: KuColors.accent,
         foregroundColor: Colors.white,
         onPressed: () => _openProductEditor(context, ref, s),
         icon: const Icon(Icons.add_rounded),
         label: Text(s.t('منتج جديد', 'Add Product')),
       ),
-      body: ws.products.isEmpty
-          ? KuEmptyState(
-              icon: Icons.inventory_2_outlined,
-              title: s.t('لا توجد منتجات في متجرك بعد', 'No products yet'),
-              subtitle: s.t(
-                'أضف منتجك الأول مع الصور والسعر بالدينار العراقي وكمية المخزون لإرساله للمراجعة والنشر.',
-                'Add your first product with photos, IQD pricing, and stock count.',
-              ),
-              actionLabel: s.t('إضافة منتج الآن', 'Add First Product'),
-              onAction: () => _openProductEditor(context, ref, s),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-              itemCount: ws.products.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final p = ws.products[i];
-                final statusChip = switch (p.status) {
-                  ProductStatus.published => KuStatusChip.success(
-                      s.isArabic ? p.status.labelAr : p.status.labelEn),
-                  ProductStatus.rejected => KuStatusChip.danger(
-                      s.isArabic ? p.status.labelAr : p.status.labelEn),
-                  _ => KuStatusChip.warning(
-                      s.isArabic ? p.status.labelAr : p.status.labelEn),
-                };
+      body: RefreshIndicator(
+        color: KuColors.accent,
+        onRefresh: () =>
+            ref.read(merchantWorkspaceProvider.notifier).loadMerchantData(),
+        child: ws.products.isEmpty
+            ? KuEmptyState(
+                icon: Icons.inventory_2_outlined,
+                title: s.t('لا توجد منتجات في متجرك بعد', 'No products yet'),
+                subtitle: s.t(
+                  'أضف منتجك الأول مع الصور والسعر بالدينار العراقي وكمية المخزون لإرساله للمراجعة والنشر.',
+                  'Add your first product with photos, IQD pricing, and stock count.',
+                ),
+                actionLabel: s.t('إضافة منتج الآن', 'Add First Product'),
+                onAction: () => _openProductEditor(context, ref, s),
+              )
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
+                itemCount: ws.products.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final p = ws.products[i];
+                  final statusChip = switch (p.status) {
+                    ProductStatus.published => KuStatusChip.success(
+                        s.isArabic ? p.status.labelAr : p.status.labelEn),
+                    ProductStatus.rejected => KuStatusChip.danger(
+                        s.isArabic ? p.status.labelAr : p.status.labelEn),
+                    _ => KuStatusChip.warning(
+                        s.isArabic ? p.status.labelAr : p.status.labelEn),
+                  };
 
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: KuProductImage(
-                                source: p.imageUrls.isNotEmpty
-                                    ? p.imageUrls.first
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: KuProductImage(
+                                  source: p.imageUrls.isNotEmpty
+                                      ? p.imageUrls.first
+                                      : null,
+                                  width: 56,
+                                  height: 56,
+                                  fallbackIconSize: 26,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      p.localizedTitle(isArabic: s.isArabic),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      KuCurrency.format(p.priceIqd,
+                                          isArabic: s.isArabic),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        color: KuColors.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              statusChip,
+                            ],
+                          ),
+                          const Divider(height: 18),
+                          Row(
+                            children: [
+                              Text(
+                                '${s.t('المخزون', 'Stock')}: ${p.stock}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: p.stock <= 5
+                                      ? KuColors.danger
+                                      : KuColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                icon: const Icon(Icons.remove_circle_outline,
+                                    size: 20),
+                                onPressed: p.stock > 0
+                                    ? () => ref
+                                        .read(
+                                            merchantWorkspaceProvider.notifier)
+                                        .adjustStock(p, p.stock - 1)
                                     : null,
-                                width: 56,
-                                height: 56,
-                                fallbackIconSize: 26,
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    p.localizedTitle(isArabic: s.isArabic),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14.5,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    KuCurrency.format(p.priceIqd,
-                                        isArabic: s.isArabic),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      color: KuColors.accent,
-                                    ),
-                                  ),
-                                ],
+                              IconButton(
+                                icon: const Icon(Icons.add_circle_outline,
+                                    size: 20, color: KuColors.accent),
+                                onPressed: () => ref
+                                    .read(merchantWorkspaceProvider.notifier)
+                                    .adjustStock(p, p.stock + 1),
                               ),
-                            ),
-                            statusChip,
-                          ],
-                        ),
-                        const Divider(height: 18),
-                        Row(
-                          children: [
-                            Text(
-                              '${s.t('المخزون', 'Stock')}: ${p.stock}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: p.stock <= 5
-                                    ? KuColors.danger
-                                    : KuColors.charcoal,
+                              const Spacer(),
+                              IconButton(
+                                icon: const Icon(Icons.edit_outlined, size: 20),
+                                onPressed: () => _openProductEditor(
+                                    context, ref, s,
+                                    existing: p),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              icon: const Icon(Icons.remove_circle_outline,
-                                  size: 20),
-                              onPressed: p.stock > 0
-                                  ? () => ref
-                                      .read(merchantWorkspaceProvider.notifier)
-                                      .adjustStock(p, p.stock - 1)
-                                  : null,
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.add_circle_outline,
-                                  size: 20, color: KuColors.accent),
-                              onPressed: () => ref
-                                  .read(merchantWorkspaceProvider.notifier)
-                                  .adjustStock(p, p.stock + 1),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              icon: const Icon(Icons.edit_outlined, size: 20),
-                              onPressed: () =>
-                                  _openProductEditor(context, ref, s, existing: p),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.delete_outline_rounded,
-                                  size: 20, color: KuColors.danger),
-                              onPressed: () => ref
-                                  .read(merchantWorkspaceProvider.notifier)
-                                  .deleteProduct(p.id),
-                            ),
-                          ],
-                        ),
-                      ],
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded,
+                                    size: 20, color: KuColors.danger),
+                                onPressed: () =>
+                                    _confirmDeleteProduct(context, ref, s, p),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }

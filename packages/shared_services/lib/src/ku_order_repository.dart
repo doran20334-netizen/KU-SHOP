@@ -6,24 +6,34 @@ import 'ku_firebase_client.dart';
 class KuOrderRepository {
   FirebaseFirestore get _db => KuFirebaseClient.firestore;
 
-  Future<List<OrderModel>> fetchCustomerOrders(String customerId, {int limit = 25}) async {
+  Future<List<OrderModel>> fetchCustomerOrders(
+    String customerId, {
+    int limit = 30,
+  }) async {
     final snap = await _db
         .collection('orders')
         .where('customerId', isEqualTo: customerId)
-        .orderBy('createdAt', descending: true)
         .limit(limit)
         .get();
-    return snap.docs.map((d) => OrderModel.fromMap(d.id, d.data())).toList();
+    final list =
+        snap.docs.map((d) => OrderModel.fromMap(d.id, d.data())).toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
   }
 
-  Future<List<OrderModel>> fetchMerchantOrders(String merchantId, {int limit = 30}) async {
+  Future<List<OrderModel>> fetchMerchantOrders(
+    String merchantId, {
+    int limit = 40,
+  }) async {
     final snap = await _db
         .collection('orders')
         .where('merchantId', isEqualTo: merchantId)
-        .orderBy('createdAt', descending: true)
         .limit(limit)
         .get();
-    return snap.docs.map((d) => OrderModel.fromMap(d.id, d.data())).toList();
+    final list =
+        snap.docs.map((d) => OrderModel.fromMap(d.id, d.data())).toList();
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
   }
 
   Future<void> transitionOrderStatus({

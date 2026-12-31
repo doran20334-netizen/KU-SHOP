@@ -12,6 +12,8 @@ class AdminWorkspaceState {
   final List<ProductModel> products;
   final List<OrderModel> orders;
   final List<PayoutRequestModel> payouts;
+  final List<CouponModel> coupons;
+  final List<SupportTicketModel> supportTickets;
   final double platformCommissionRate;
   final ThemeMode themeMode;
 
@@ -23,6 +25,8 @@ class AdminWorkspaceState {
     this.products = const [],
     this.orders = const [],
     this.payouts = const [],
+    this.coupons = const [],
+    this.supportTickets = const [],
     this.platformCommissionRate = 0.08,
     this.themeMode = ThemeMode.light,
   });
@@ -55,6 +59,8 @@ class AdminWorkspaceState {
     List<ProductModel>? products,
     List<OrderModel>? orders,
     List<PayoutRequestModel>? payouts,
+    List<CouponModel>? coupons,
+    List<SupportTicketModel>? supportTickets,
     double? platformCommissionRate,
     ThemeMode? themeMode,
   }) {
@@ -66,6 +72,8 @@ class AdminWorkspaceState {
       products: products ?? this.products,
       orders: orders ?? this.orders,
       payouts: payouts ?? this.payouts,
+      coupons: coupons ?? this.coupons,
+      supportTickets: supportTickets ?? this.supportTickets,
       platformCommissionRate:
           platformCommissionRate ?? this.platformCommissionRate,
       themeMode: themeMode ?? this.themeMode,
@@ -74,7 +82,23 @@ class AdminWorkspaceState {
 }
 
 class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
-  AdminWorkspaceNotifier() : super(const AdminWorkspaceState());
+  final Ref _ref;
+
+  AdminWorkspaceNotifier(this._ref) : super(const AdminWorkspaceState()) {
+    _ref.listen<KuSessionState>(kuSessionProvider, (prev, next) {
+      if (next.user != null &&
+          next.user?.uid != prev?.user?.uid &&
+          next.hasAnyRole({KuUserRole.admin, KuUserRole.superAdmin})) {
+        loadPlatformData();
+      } else if (next.user == null && prev?.user != null) {
+        state = const AdminWorkspaceState();
+      }
+    });
+    final initial = _ref.read(kuSessionProvider);
+    if (initial.hasAnyRole({KuUserRole.admin, KuUserRole.superAdmin})) {
+      loadPlatformData();
+    }
+  }
 
   Future<void> loadPlatformData() async {
     if (!KuFirebaseClient.isInitialized) return;
@@ -105,7 +129,8 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
       final orders = (results[3] as QuerySnapshot<Map<String, dynamic>>)
           .docs
           .map((d) => OrderModel.fromMap(d.id, d.data()))
-          .toList();
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       final payouts = (results[4] as QuerySnapshot<Map<String, dynamic>>)
           .docs
           .map((d) => PayoutRequestModel.fromMap(d.id, d.data()))
@@ -114,6 +139,22 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
       final rate =
           ((settingsDoc.data()?['commissionRate'] as num?) ?? 0.08).toDouble();
 
+      List<CouponModel> coupons = state.coupons;
+      try {
+        final cSnap = await db.collection('coupons').limit(40).get();
+        coupons = cSnap.docs
+            .map((d) => CouponModel.fromMap(d.id, d.data()))
+            .toList();
+      } catch (_) {}
+
+      List<SupportTicketModel> tickets = state.supportTickets;
+      try {
+        final tSnap = await db.collection('support_tickets').limit(50).get();
+        tickets = tSnap.docs
+            .map((d) => SupportTicketModel.fromMap(d.id, d.data()))
+            .toList();
+      } catch (_) {}
+
       state = state.copyWith(
         isLoading: false,
         users: users,
@@ -121,12 +162,15 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
         products: products,
         orders: orders,
         payouts: payouts,
+        coupons: coupons,
+        supportTickets: tickets,
         platformCommissionRate: rate,
       );
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        error: 'تعذر تحميل بيانات لوحة الإدارة، يرجى التحقق من الصلاحيات والمحاولة مجدداً.',
+        error:
+            'تعذر تحميل بيانات لوحة الإدارة، يرجى التحقق من الصلاحيات والمحاولة مجدداً.',
       );
     }
   }
@@ -145,7 +189,8 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
     if (!KuFirebaseClient.isInitialized) return;
     final db = KuFirebaseClient.firestore;
     final userSnap = await db.collection('users').doc(store.merchantId).get();
-    final currentRole = KuUserRole.fromString(userSnap.data()?['role'] as String?);
+    final currentRole =
+        KuUserRole.fromString(userSnap.data()?['role'] as String?);
 
     final batch = db.batch();
     batch.update(db.collection('stores').doc(store.id), {
@@ -162,7 +207,6 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
       },
       SetOptions(merge: true),
     );
-    // Never downgrade admin or super_admin accounts when approving their store
     if (!currentRole.isAdminLevel) {
       batch.update(db.collection('users').doc(store.merchantId), {
         'role': KuUserRole.merchant.value,
@@ -199,6 +243,15 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
     await loadPlatformData();
   }
 
+  Future<void> deleteProduct(String productId) async {
+    if (!KuFirebaseClient.isInitialized) return;
+    await KuFirebaseClient.firestore
+        .collection('products')
+        .doc(productId)
+        .delete();
+    await loadPlatformData();
+  }
+
   Future<void> createProduct({
     required StoreModel store,
     required String titleAr,
@@ -227,15 +280,68 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
       subCategory: categoryId,
       brand: brand.trim(),
       priceIqd: priceIqd,
-      originalPriceIqd: originalPriceIqd,
+      originalPriceIqd:
+          (originalPriceIqd != null && originalPriceIqd > priceIqd)
+              ? originalPriceIqd
+              : null,
       stock: stock,
-      sku: sku.trim().isEmpty ? 'KU-${doc.id.substring(0, 6).toUpperCase()}' : sku.trim(),
+      sku: sku.trim().isEmpty
+          ? 'KU-${doc.id.substring(0, 6).toUpperCase()}'
+          : sku.trim(),
       imageUrls: imageUrls,
       status: ProductStatus.published,
     );
     await doc.set({
       ...product.toMap(),
       'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    await loadPlatformData();
+  }
+
+  Future<void> createCoupon({
+    required String code,
+    required String titleAr,
+    int? percentDiscount,
+    int? flatDiscountIqd,
+    required int minOrderIqd,
+  }) async {
+    if (!KuFirebaseClient.isInitialized) return;
+    final normalizedCode = code.trim().toUpperCase();
+    if (normalizedCode.isEmpty) return;
+    final coupon = CouponModel(
+      code: normalizedCode,
+      titleAr: titleAr.trim(),
+      titleEn: titleAr.trim(),
+      percentDiscount: percentDiscount,
+      flatDiscountIqd: flatDiscountIqd,
+      minOrderIqd: minOrderIqd,
+      isActive: true,
+    );
+    await KuFirebaseClient.firestore
+        .collection('coupons')
+        .doc(normalizedCode)
+        .set({
+      ...coupon.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    await loadPlatformData();
+  }
+
+  Future<void> deleteCoupon(String code) async {
+    if (!KuFirebaseClient.isInitialized) return;
+    await KuFirebaseClient.firestore.collection('coupons').doc(code).delete();
+    await loadPlatformData();
+  }
+
+  Future<void> resolveSupportTicket(String ticketId) async {
+    if (!KuFirebaseClient.isInitialized) return;
+    await KuFirebaseClient.firestore
+        .collection('support_tickets')
+        .doc(ticketId)
+        .update({
+      'status': 'resolved',
       'updatedAt': FieldValue.serverTimestamp(),
     });
     await loadPlatformData();
@@ -275,5 +381,5 @@ class AdminWorkspaceNotifier extends StateNotifier<AdminWorkspaceState> {
 
 final adminWorkspaceProvider =
     StateNotifierProvider<AdminWorkspaceNotifier, AdminWorkspaceState>(
-  (ref) => AdminWorkspaceNotifier(),
+  (ref) => AdminWorkspaceNotifier(ref),
 );

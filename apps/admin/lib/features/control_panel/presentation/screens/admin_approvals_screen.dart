@@ -48,9 +48,10 @@ class AdminApprovalsScreen extends ConsumerWidget {
 
     const categories = [
       ('electronics', 'إلكترونيات وهواتف', 'Electronics'),
-      ('fashion', 'أزياء وموضة', 'Fashion'),
+      ('watches', 'ساعات ذكية وفاخرة', 'Watches & Accessories'),
+      ('audio', 'سماعات وصوتيات', 'Audio & Headphones'),
       ('perfumes', 'عطور وتجميل', 'Perfumes & Beauty'),
-      ('watches', 'ساعات وإكسسوارات', 'Watches & Accessories'),
+      ('fashion', 'أزياء وحقائب', 'Fashion & Bags'),
       ('home', 'المنزل والمطبخ', 'Home & Kitchen'),
     ];
 
@@ -248,27 +249,52 @@ class AdminApprovalsScreen extends ConsumerWidget {
                       final price = int.tryParse(priceCtrl.text.trim()) ?? 0;
                       if (title.isEmpty || price <= 0) return;
                       setState(() => saving = true);
-                      await ref
-                          .read(adminWorkspaceProvider.notifier)
-                          .createProduct(
-                            store: selectedStore,
-                            titleAr: title,
-                            titleEn: title,
-                            description: descCtrl.text.trim().isEmpty
-                                ? 'منتج أصلي مضمون متوفر عبر كيو شوب مع توصيل سريع لكافة محافظات العراق.'
-                                : descCtrl.text.trim(),
-                            categoryId: selectedCategory,
-                            brand: brandCtrl.text.trim().isEmpty
-                                ? selectedStore.nameAr
-                                : brandCtrl.text.trim(),
-                            priceIqd: price,
-                            originalPriceIqd:
-                                int.tryParse(origPriceCtrl.text.trim()),
-                            stock: int.tryParse(stockCtrl.text.trim()) ?? 10,
-                            sku: '',
-                            imageUrls: pickedImages,
+                      try {
+                        await ref
+                            .read(adminWorkspaceProvider.notifier)
+                            .createProduct(
+                              store: selectedStore,
+                              titleAr: title,
+                              titleEn: title,
+                              description: descCtrl.text.trim().isEmpty
+                                  ? 'منتج أصلي مضمون متوفر عبر كيو شوب مع توصيل سريع لكافة محافظات العراق.'
+                                  : descCtrl.text.trim(),
+                              categoryId: selectedCategory,
+                              brand: brandCtrl.text.trim().isEmpty
+                                  ? selectedStore.nameAr
+                                  : brandCtrl.text.trim(),
+                              priceIqd: price,
+                              originalPriceIqd:
+                                  int.tryParse(origPriceCtrl.text.trim()),
+                              stock: int.tryParse(stockCtrl.text.trim()) ?? 10,
+                              sku: '',
+                              imageUrls: pickedImages,
+                            );
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              behavior: SnackBarBehavior.floating,
+                              content: Text(
+                                s.t('تم نشر المنتج في المتجر بنجاح',
+                                    'Product published successfully'),
+                              ),
+                            ),
                           );
-                      if (ctx.mounted) Navigator.of(ctx).pop();
+                        }
+                      } catch (_) {
+                        setState(() => saving = false);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                s.t('تعذر نشر المنتج حالياً، يرجى التحقق من الصلاحيات',
+                                    'Could not publish product right now'),
+                              ),
+                            ),
+                          );
+                        }
+                      }
                     },
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(110, 42),
@@ -521,6 +547,18 @@ class AdminApprovalsScreen extends ConsumerWidget {
                                       ),
                                       child: Text(s.t('رفض', 'Reject')),
                                     ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  IconButton(
+                                    tooltip: s.t('حذف نهائي', 'Delete'),
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: KuColors.danger,
+                                      size: 20,
+                                    ),
+                                    onPressed: () => ref
+                                        .read(adminWorkspaceProvider.notifier)
+                                        .deleteProduct(p.id),
                                   ),
                                 ],
                               ),
